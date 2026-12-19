@@ -67,13 +67,13 @@ forecasting:
   lgbm_retrain_days: 7
   lgbm_params:
     n_estimators: 300
-    learning_rate: 0.05
-    num_leaves: 31
-    min_child_samples: 30
+    learning_rate: 0.03
+    num_leaves: 63
+    min_child_samples: 50
     subsample: 0.8
     colsample_bytree: 0.8
     random_state: 42
-  ewa_eta: 0.1
+  ewa_eta: 0.2
   ewa_window_days: 30
   ewa_shrinkage: 0.15
   residual_window_days: 60
@@ -92,6 +92,6 @@ optimization:
   failure_capture_threshold: 0.65
 
 oos_lock:
-  status: "unfrozen_phase_0"
-  sha256: null
+  status: "frozen_2024_oos"
+  sha256: "726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54"
   lock_doc: "docs/OOS_LOCK.md"

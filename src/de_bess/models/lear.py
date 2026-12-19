@@ -11,13 +11,15 @@ No third-party toolbox source code is copied; built directly on NumPy, pandas, a
 
 from __future__ import annotations
 
+import os
 import warnings
 from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
-from sklearn.linear_model import Lasso, LassoLarsIC
+from sklearn.linear_model import Lasso, LassoLarsIC, lasso_path
 from sklearn.model_selection import TimeSeriesSplit
 
 # Normal-consistent MAD scaling constant: 1 / Phi^{-1}(0.75)
@@ -26,6 +28,23 @@ _PRICE_LAGS_DAYS = (1, 2, 3, 7)
 _EXOG_LAGS_DAYS = (1, 7, 0)
 _HOURS_PER_DAY = 24
 _N_WEEKDAY_DUMMIES = 7
+_MIN_EXPANDING_WINDOW_DAYS = 21
+
+# Canonical 3-variant LEAR specification for DE-LU physical ablation
+LEAR_MODEL_SPECS: dict[str, dict[str, object]] = {
+    "lear_vanilla": {
+        "window_config_key": "lear_vanilla_days",
+        "exog_cols": ("load_forecast_mw", "ren_total_mw"),
+    },
+    "lear_short": {
+        "window_config_key": "lear_short_days",
+        "exog_cols": ("load_forecast_mw", "solar_mw", "wind_total_mw"),
+    },
+    "lear_long": {
+        "window_config_key": "lear_long_days",
+        "exog_cols": ("load_forecast_mw", "solar_mw", "wind_total_mw"),
+    },
+}
 
 
 class AsinhMedianScaler:
@@ -198,6 +217,7 @@ class LEARModel:
         calibration_window: int = 721,
         criterion: str = "aic",
         max_iter: int = 2500,
+        allow_expanding: bool = False,
     ) -> None:
         if calibration_window <= 14:
             raise ValueError("calibration_window must exceed 14 days.")
@@ -206,11 +226,12 @@ class LEARModel:
         self.calibration_window = int(calibration_window)
         self.criterion = criterion
         self.max_iter = int(max_iter)
+        self.allow_expanding = bool(allow_expanding)
         self.x_scaler_ = AsinhMedianScaler()
         self.y_scaler_ = AsinhMedianScaler()
         self.active_mask_: np.ndarray | None = None
         self.n_features_in_: int | None = None
-        self.models_: list[Lasso] = []
+        self.models_: list[Lasso | LassoLarsIC] = []
 
     @staticmethod
     def expected_n_features(n_exog: int) -> int:
@@ -223,25 +244,22 @@ class LEARModel:
         dummy.intercept_ = float(value)
         return dummy
 
-    def _select_alpha_leak_free_cv(
+    def _prepare_cv_folds(
         self,
         x_raw: np.ndarray,
-        y_col_raw: np.ndarray,
-    ) -> float:
-        """Select Lasso alpha via TimeSeriesSplit with per-fold scaler & active-mask fitting."""
+        y_raw: np.ndarray,
+    ) -> list[tuple[np.ndarray | None, np.ndarray | None, np.ndarray, AsinhMedianScaler, np.ndarray]]:
+        """Precompute leak-free per-fold scaled matrices once per day for all 24 hours."""
         n_samples = x_raw.shape[0]
         n_splits = min(5, max(2, n_samples // 5))
         splitter = TimeSeriesSplit(n_splits=n_splits)
-        alpha_grid = np.geomspace(2.0, 1e-3, 20)
-        fold_mse = np.zeros(len(alpha_grid), dtype=np.float64)
-        valid_folds = 0
-
+        folds: list[tuple[np.ndarray | None, np.ndarray | None, np.ndarray, AsinhMedianScaler, np.ndarray]] = []
         for tr_idx, va_idx in splitter.split(x_raw):
             if len(tr_idx) < 2 or len(va_idx) < 1:
                 continue
             x_tr_raw, x_va_raw = x_raw[tr_idx], x_raw[va_idx]
-            y_tr_raw = y_col_raw[tr_idx].reshape(-1, 1)
-            y_va_raw = y_col_raw[va_idx]
+            y_tr_raw = y_raw[tr_idx]
+            y_va_raw = y_raw[va_idx]
 
             fx = AsinhMedianScaler()
             fy = AsinhMedianScaler()
@@ -249,26 +267,54 @@ class LEARModel:
             x_va = x_va_raw.copy()
             x_tr[:, :-_N_WEEKDAY_DUMMIES] = fx.fit_transform(x_tr_raw[:, :-_N_WEEKDAY_DUMMIES])
             x_va[:, :-_N_WEEKDAY_DUMMIES] = fx.transform(x_va_raw[:, :-_N_WEEKDAY_DUMMIES])
-            y_tr = fy.fit_transform(y_tr_raw)[:, 0]
+            y_tr = fy.fit_transform(y_tr_raw)
 
             active_f = np.std(x_tr, axis=0) > 1e-12
-            if not np.any(active_f) or np.std(y_tr) <= 1e-12:
-                pred_const = fy.inverse_transform(np.full((len(va_idx), 1), float(np.mean(y_tr))))[:, 0]
-                fold_mse += float(np.mean((y_va_raw - pred_const) ** 2))
-                valid_folds += 1
+            if not np.any(active_f):
+                folds.append((None, None, y_tr, fy, y_va_raw))
                 continue
-
             x_tr_a = x_tr[:, active_f]
             x_va_a = x_va[:, active_f]
-            est = Lasso(alpha=float(alpha_grid[0]), max_iter=self.max_iter, warm_start=True)
-            for idx, alpha in enumerate(alpha_grid):
-                est.set_params(alpha=float(alpha))
-                est.fit(x_tr_a, y_tr)
-                pred_scaled = est.predict(x_va_a).reshape(-1, 1)
-                pred_orig = fy.inverse_transform(pred_scaled)[:, 0]
-                fold_mse[idx] += float(np.mean((y_va_raw - pred_orig) ** 2))
-            valid_folds += 1
+            x_mean = np.mean(x_tr_a, axis=0)
+            x_tr_c = np.asfortranarray(x_tr_a - x_mean)
+            x_va_c = x_va_a - x_mean
+            folds.append((x_tr_c, x_va_c, y_tr, fy, y_va_raw))
+        return folds
 
+    def _select_alpha_from_folds(
+        self,
+        folds: list[tuple[np.ndarray | None, np.ndarray | None, np.ndarray, AsinhMedianScaler, np.ndarray]],
+        hour_idx: int,
+        alpha_grid: np.ndarray,
+    ) -> float:
+        """Select Lasso alpha for one hour using precomputed leak-free CV folds and ``lasso_path``."""
+        if not folds:
+            return 0.05
+        fold_mse = np.zeros(len(alpha_grid), dtype=np.float64)
+        valid_folds = 0
+        for x_tr_c, x_va_c, y_tr, fy, y_va_raw in folds:
+            y_tr_h = y_tr[:, hour_idx]
+            y_va_h = y_va_raw[:, hour_idx]
+            assert fy.scale_ is not None and fy.median_ is not None
+            scale_h = float(fy.scale_[hour_idx])
+            med_h = float(fy.median_[hour_idx])
+            y_mean = float(np.mean(y_tr_h))
+            if x_tr_c is None or x_va_c is None or np.std(y_tr_h) <= 1e-12:
+                pred_const = np.sinh(np.clip(y_mean, -20.0, 20.0)) * scale_h + med_h
+                fold_mse += float(np.mean((y_va_h - pred_const) ** 2))
+                valid_folds += 1
+                continue
+            _, coefs, _ = lasso_path(
+                x_tr_c,
+                y_tr_h - y_mean,
+                alphas=alpha_grid,
+                max_iter=min(self.max_iter, 1000),
+                tol=1e-3,
+            )
+            preds_sc = x_va_c @ coefs + y_mean
+            preds_orig = np.sinh(np.clip(preds_sc, -20.0, 20.0)) * scale_h + med_h
+            fold_mse += np.mean((y_va_h[:, None] - preds_orig) ** 2, axis=0)
+            valid_folds += 1
         if valid_folds == 0:
             return 0.05
         return float(alpha_grid[int(np.argmin(fold_mse / valid_folds))])
@@ -296,6 +342,9 @@ class LEARModel:
         x_active = x_scaled[:, active]
         use_lars_ic = x_active.shape[0] > x_active.shape[1] + 1
 
+        cv_folds = None if use_lars_ic else self._prepare_cv_folds(x_arr, y_arr)
+        alpha_grid = np.geomspace(2.0, 5e-3, 16)
+
         self.models_ = []
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConvergenceWarning)
@@ -305,22 +354,23 @@ class LEARModel:
                     self.models_.append(self._constant_model(float(np.mean(y_h))))
                     continue
                 if use_lars_ic:
+                    # Exact LARS Lasso solution at AIC/BIC optimum (avoids redundant coordinate-descent refit)
                     lars = LassoLarsIC(criterion=self.criterion, max_iter=self.max_iter)
                     lars.fit(x_active, y_h)
                     alpha = float(lars.alpha_)
-                    if np.isposinf(alpha):
+                    if np.isposinf(alpha) or not np.isfinite(alpha):
                         self.models_.append(self._constant_model(float(np.mean(y_h))))
                         continue
-                    if not np.isfinite(alpha) or alpha <= 0.0:
-                        alpha = 1e-6
+                    self.models_.append(lars)
                 else:
                     # High-dimensional regime (p >= n, e.g. 84-day lear_short):
                     # scikit-learn >= 1.2 cannot estimate OLS noise_variance in LassoLarsIC.
                     # Fit scalers & active masks strictly inside each causal TimeSeriesSplit fold.
-                    alpha = self._select_alpha_leak_free_cv(x_arr, y_arr[:, h])
-                est = Lasso(alpha=alpha, max_iter=self.max_iter)
-                est.fit(x_active, y_h)
-                self.models_.append(est)
+                    assert cv_folds is not None
+                    alpha = self._select_alpha_from_folds(cv_folds, h, alpha_grid)
+                    est = Lasso(alpha=alpha, max_iter=min(self.max_iter, 1000), tol=1e-3)
+                    est.fit(x_active, y_h)
+                    self.models_.append(est)
 
         return self
 
@@ -375,11 +425,23 @@ class LEARModel:
 
         # Strictly prior history for calibration (zero day-D prices ever enter train_slice)
         train_end = target_day - pd.Timedelta(hours=1)
-        train_start = target_day - pd.Timedelta(days=self.calibration_window)
+        first_day = idx_naive.min().normalize()
+        available_prior_days = int((target_day - first_day).days)
+        if self.allow_expanding:
+            eff_window = min(self.calibration_window, available_prior_days)
+            if eff_window < _MIN_EXPANDING_WINDOW_DAYS:
+                raise ValueError(
+                    f"Target date {target_day.date()} has only {available_prior_days} prior days; "
+                    f"minimum expanding window is {_MIN_EXPANDING_WINDOW_DAYS}."
+                )
+        else:
+            eff_window = self.calibration_window
+
+        train_start = target_day - pd.Timedelta(days=eff_window)
         train_slice = work.loc[train_start:train_end, [price_col, *exog]]
-        if len(train_slice) != self.calibration_window * _HOURS_PER_DAY:
+        if len(train_slice) != eff_window * _HOURS_PER_DAY:
             raise ValueError(
-                f"Expected {self.calibration_window * _HOURS_PER_DAY} hourly rows ending "
+                f"Expected {eff_window * _HOURS_PER_DAY} hourly rows ending "
                 f"{train_end}, got {len(train_slice)}."
             )
 
@@ -405,3 +467,129 @@ class LEARModel:
         self.fit(x_train, y_train)
         pred = self.predict(x_test)
         return pred[0]
+
+
+def _build_design_from_cube(
+    cube: np.ndarray,
+    dows: np.ndarray,
+    positions: np.ndarray,
+    n_exog: int,
+    include_target: bool = True,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Construct exact LEAR lag matrix directly from precomputed ``(n_days, 1+n_exog, 24)`` cube."""
+    n_samples = len(positions)
+    blocks: list[np.ndarray] = []
+    for lag in _PRICE_LAGS_DAYS:
+        blocks.append(cube[positions - lag, 0, :])
+    for lag in _EXOG_LAGS_DAYS:
+        for ch in range(1, n_exog + 1):
+            blocks.append(cube[positions - lag, ch, :])
+    dummies = np.zeros((n_samples, _N_WEEKDAY_DUMMIES), dtype=np.float64)
+    dummies[np.arange(n_samples), dows[positions]] = 1.0
+    blocks.append(dummies)
+    x_mat = np.concatenate(blocks, axis=1)
+    if not include_target:
+        return x_mat, None
+    return x_mat, cube[positions, 0, :].copy()
+
+
+def _init_lear_worker() -> None:
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    os.environ.setdefault("MKL_NUM_THREADS", "1")
+
+
+def _fit_predict_single_day(
+    args: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, str, int],
+) -> tuple[int, np.ndarray]:
+    x_train, y_train, x_test, target_pos_arr, calibration_window, criterion, max_iter = args
+    model = LEARModel(
+        calibration_window=calibration_window,
+        criterion=criterion,
+        max_iter=max_iter,
+    )
+    model.fit(x_train, y_train)
+    return int(target_pos_arr[0]), model.predict(x_test)[0]
+
+
+def forecast_lear_rolling(
+    panel: pd.DataFrame,
+    target_dates: Sequence[pd.Timestamp],
+    model_name: str,
+    calibration_window: int,
+    price_col: str = "price_da_eur_mwh",
+    exog_cols: Sequence[str] | None = None,
+    criterion: str = "aic",
+    max_iter: int = 2500,
+    allow_expanding: bool = False,
+    max_workers: int = 1,
+) -> pd.DataFrame:
+    """Run deterministic rolling daily LEAR forecasts with zero target-day price access."""
+    if exog_cols is None:
+        if model_name not in LEAR_MODEL_SPECS:
+            raise KeyError(f"Unknown LEAR model name {model_name!r}; pass exog_cols explicitly.")
+        exog = list(LEAR_MODEL_SPECS[model_name]["exog_cols"])  # type: ignore[arg-type]
+    else:
+        exog = list(exog_cols)
+
+    if isinstance(panel.index, pd.DatetimeIndex):
+        work = panel
+    elif "timestamp_de" in panel.columns:
+        work = panel.set_index("timestamp_de")
+    else:
+        raise ValueError("panel must have a DatetimeIndex or a 'timestamp_de' column.")
+
+    days, cube = _to_daily_matrix(work, [price_col, *exog])
+    dows = days.day_of_week.to_numpy(dtype=np.int64)
+    day_to_pos = {d: i for i, d in enumerate(days)}
+    n_exog = len(exog)
+
+    norm_targets = pd.DatetimeIndex(
+        [
+            t.tz_localize(None).normalize() if getattr(t, "tzinfo", None) is not None else pd.Timestamp(t).normalize()
+            for t in target_dates
+        ]
+    )
+
+    tasks: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, str, int]] = []
+    for target_day in norm_targets:
+        if target_day not in day_to_pos:
+            raise KeyError(f"Target date {target_day.date()} missing from panel.")
+        pos = day_to_pos[target_day]
+        if allow_expanding:
+            eff_window = min(calibration_window, pos)
+            if eff_window < _MIN_EXPANDING_WINDOW_DAYS:
+                raise ValueError(
+                    f"Target date {target_day.date()} has only {pos} prior days; "
+                    f"minimum expanding window is {_MIN_EXPANDING_WINDOW_DAYS}."
+                )
+        else:
+            eff_window = calibration_window
+            if pos < eff_window:
+                raise ValueError(
+                    f"Target date {target_day.date()} has only {pos} prior days; "
+                    f"exact calibration_window={eff_window} required."
+                )
+
+        train_positions = np.arange(pos - eff_window + 7, pos, dtype=np.int64)
+        x_train, y_train = _build_design_from_cube(cube, dows, train_positions, n_exog, include_target=True)
+        assert y_train is not None
+        # include_target=False guarantees cube[pos, 0, :] is NEVER read for x_test
+        x_test, _ = _build_design_from_cube(
+            cube, dows, np.array([pos], dtype=np.int64), n_exog, include_target=False
+        )
+        tasks.append((x_train, y_train, x_test, np.array([pos], dtype=np.int64), calibration_window, criterion, max_iter))
+
+    if max_workers > 1 and len(tasks) > 1:
+        with ProcessPoolExecutor(max_workers=max_workers, initializer=_init_lear_worker) as pool:
+            results = list(pool.map(_fit_predict_single_day, tasks))
+    else:
+        results = [_fit_predict_single_day(task) for task in tasks]
+
+    results_map = dict(results)
+    rows: list[pd.DataFrame] = []
+    for target_day in norm_targets:
+        pos = day_to_pos[target_day]
+        hrs = pd.date_range(target_day, periods=_HOURS_PER_DAY, freq="h")
+        rows.append(pd.DataFrame({"timestamp_de": hrs, model_name: results_map[pos]}))
+    return pd.concat(rows, ignore_index=True)
