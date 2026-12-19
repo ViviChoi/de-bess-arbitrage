@@ -221,6 +221,21 @@ def validate_physical_bounds(
         bad_cols = {k: int(v) for k, v in panel.isna().sum().items() if int(v) > 0}
         raise ValueError(f"Panel contains NaN values: {bad_cols}")
 
+    numeric_panel_cols = (
+        "price_da_eur_mwh",
+        "load_forecast_mw",
+        "solar_mw",
+        "wind_onshore_mw",
+        "wind_offshore_mw",
+        "wind_total_mw",
+        "ren_total_mw",
+        "residual_load_mw",
+        "residual_load_ramp_mw",
+    )
+    for col in numeric_panel_cols:
+        if col in panel.columns and not np.all(np.isfinite(panel[col].to_numpy(dtype="float64"))):
+            raise ValueError(f"{col} contains non-finite values.")
+
     p_min = float(bounds["price_min_eur_mwh"])
     p_max = float(bounds["price_max_eur_mwh"])
     load_min = float(bounds["load_min_mw"])
@@ -246,6 +261,8 @@ def validate_physical_bounds(
         if q4_15m.isna().any().any():
             raise ValueError("Q4 2025 15-min table contains NaN values.")
         qp = q4_15m["price_da_15m_eur_mwh"]
+        if not np.all(np.isfinite(qp.to_numpy(dtype="float64"))):
+            raise ValueError("price_da_15m_eur_mwh contains non-finite values.")
         if (qp < p_min).any() or (qp > p_max).any():
             raise ValueError(
                 f"price_da_15m_eur_mwh out of bounds [{p_min}, {p_max}]: "

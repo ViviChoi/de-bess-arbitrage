@@ -284,6 +284,7 @@ class ENTSOEIngestor:
         cfg: dict[str, Any],
         raw_dir: Path | None = None,
         client: Any | None = None,
+        client_factory: Callable[[], Any] | None = None,
         api_secret: str | None = None,
         smard_fallback: SmardFallbackFn | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
@@ -303,6 +304,7 @@ class ENTSOEIngestor:
             else Path(raw_dir).resolve()
         )
         self._client = client
+        self._client_factory = client_factory
         self._api_secret = api_secret
         self._smard_fallback = smard_fallback
         self._sleep = sleep_fn
@@ -332,6 +334,11 @@ class ENTSOEIngestor:
     def _ensure_client(self) -> Any:
         if self._client is not None:
             return self._client
+        if self._client_factory is not None:
+            with self._lock:
+                if self._client is None:
+                    self._client = self._client_factory()
+                return self._client
         token = self._load_api_secret()
         with self._lock:
             if self._client is None:
@@ -339,12 +346,15 @@ class ENTSOEIngestor:
             return self._client
 
     def _get_worker_client(self) -> Any:
-        if self._client is not None:
+        if self._client_factory is None and self._client is not None:
             return self._client
         worker_client = getattr(self._thread_local, "client", None)
         if worker_client is None:
-            token = self._load_api_secret()
-            worker_client = EntsoePandasClient(api_key=token, timeout=self.timeout_s)
+            if self._client_factory is not None:
+                worker_client = self._client_factory()
+            else:
+                token = self._load_api_secret()
+                worker_client = EntsoePandasClient(api_key=token, timeout=self.timeout_s)
             self._thread_local.client = worker_client
         return worker_client
 
@@ -428,7 +438,9 @@ class ENTSOEIngestor:
         start_utc, end_utc = month_bounds_utc(m, tz=self.tz, margin_hours=self.margin_hours)
         client = self._ensure_client()
 
-        if self._last_live_call and self._polite_pause_s > 0.0:
+        with self._lock:
+            should_pause = self._last_live_call and self._polite_pause_s > 0.0
+        if should_pause:
             self._sleep(self._polite_pause_s)
 
         try:
@@ -442,6 +454,11 @@ class ENTSOEIngestor:
         if self._smard_fallback is not None:
             fb_raw = self._smard_fallback(s, m, start_utc, end_utc)
             df_fb = _normalize_utc_frame(fb_raw, _EXPECTED_COLS[s], source="smard_fallback")
+            df_fb = df_fb.loc[(df_fb.index >= start_utc) & (df_fb.index <= end_utc)].copy()
+            if df_fb.empty:
+                raise RuntimeError(
+                    f"Empty SMARD.de fallback response for {s} {m} [{start_utc}..{end_utc}]"
+                ) from None
             write_parquet_atomic(df_fb, cache_path, base_dir=self.raw_dir, compression="zstd", index=True)
             with self._lock:
                 self.fallback_months.append({"series": s, "month": m, "reason": last_err})
@@ -463,8 +480,9 @@ class ENTSOEIngestor:
           ``±2h`` windows with exact ``<= 1`` UTC calendar-month blocks (avoiding redundant 4h tail
           requests per month) and fetch with bounded worker concurrency using thread-local clients.
         """
-        # Prime API secret once cleanly before spawning workers
-        self._load_api_secret()
+        # Prime API secret once cleanly before spawning workers (unless using injected client_factory)
+        if self._client_factory is None:
+            self._load_api_secret()
         tasks: list[tuple[str, str, pd.Timestamp, pd.Timestamp]] = []
 
         # 1) DA prices grouped by year
@@ -589,8 +607,8 @@ class ENTSOEIngestor:
                 str(self.cfg["data"]["end_date"]),
             )
         )
-        # Injected mock client (unit tests) or single-month calls stay strictly sequential.
-        if self._client is not None or len(target_months) < 2:
+        # Injected single mock client (without client_factory) or single-month calls stay sequential.
+        if (self._client is not None and self._client_factory is None) or len(target_months) < 2:
             merged: dict[str, pd.DataFrame] = {}
             for series in SERIES_NAMES:
                 frames = [self.fetch_month(series, month)[0] for month in target_months]

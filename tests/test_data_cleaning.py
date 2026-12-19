@@ -14,6 +14,7 @@ from de_bess.config import REPO_ROOT, load_config
 from de_bess.data.cleaning import (
     EXPECTED_PANEL_ROWS,
     EXPECTED_Q4_15M_ROWS,
+    _fill_series_gaps,
     audit_negative_prices_eeg51,
     build_panel_and_q4_15m,
     validate_physical_bounds,
@@ -217,11 +218,18 @@ def test_gap_classification_short_vs_long() -> None:
     assert int(panel.isna().sum().sum()) == 0
     indexed = panel.set_index("timestamp_de")
 
-    for h in (10, 11):
+    for offset, h in enumerate((10, 11), start=1):
         ts = pd.Timestamp(f"2024-05-10 {h:02d}:00:00")
         assert bool(indexed.loc[ts, "short_gap_interp"]) is True
         assert bool(indexed.loc[ts, "long_gap_flag"]) is False
         assert indexed.loc[ts, "gap_flag"] == "short_gap_interp"
+        left_p = indexed.loc[pd.Timestamp("2024-05-10 09:00:00"), "price_da_eur_mwh"]
+        right_p = indexed.loc[pd.Timestamp("2024-05-10 12:00:00"), "price_da_eur_mwh"]
+        np.testing.assert_allclose(
+            indexed.loc[ts, "price_da_eur_mwh"],
+            left_p + (offset / 3.0) * (right_p - left_p),
+            atol=1e-10,
+        )
 
     for h in range(6, 11):
         ts = pd.Timestamp(f"2024-08-20 {h:02d}:00:00")
@@ -238,6 +246,30 @@ def test_gap_classification_short_vs_long() -> None:
     assert audit["gap_summary"]["short_gap_hours_flagged"] == 2
     assert audit["gap_summary"]["long_gap_hours_flagged"] == 5
     assert len(audit["gap_summary"]["long_gap_events"]) == 1
+
+    # Direct boundary tests: 3h short vs 4h long, plus D-1, ffill, and boundary_bfill (pos == 0)
+    idx_u = pd.date_range("2025-01-01 00:00", periods=48, freq="h", tz="UTC")
+    arr_3h = np.arange(48, dtype="float64")
+    arr_3h[10:13] = np.nan  # exact 3h interior short gap -> linear_interp
+    filled_3, s_3, l_3, ev_3 = _fill_series_gaps(arr_3h, idx_u, "Europe/Berlin", "x", short_gap_limit=3)
+    assert list(np.flatnonzero(s_3)) == [10, 11, 12]
+    assert not l_3.any()
+    np.testing.assert_allclose(filled_3[10:13], [10.0, 11.0, 12.0], atol=1e-10)
+    assert ev_3[0]["kind"] == "short" and ev_3[0]["fill_method"] == "linear_interp"
+
+    arr_4h = np.arange(48, dtype="float64")
+    arr_4h[0:2] = np.nan  # pos == 0 boundary leading gap -> boundary_bfill (+ causal_ffill at pos == 1)
+    arr_4h[5:9] = np.nan  # pos < 24 long gap -> causal_ffill
+    arr_4h[36:40] = np.nan  # exact 4h interior long gap with pos >= 24 and < 168 -> causal_d1 (refs 12..15)
+    filled_4, s_4, l_4, ev_4 = _fill_series_gaps(arr_4h, idx_u, "Europe/Berlin", "x", short_gap_limit=3)
+    assert not s_4.any()
+    assert int(l_4.sum()) == 10
+    np.testing.assert_allclose(filled_4[0:2], [2.0, 2.0], atol=1e-10)
+    np.testing.assert_allclose(filled_4[5:9], [4.0, 4.0, 4.0, 4.0], atol=1e-10)
+    np.testing.assert_allclose(filled_4[36:40], [12.0, 13.0, 14.0, 15.0], atol=1e-10)
+    assert "boundary_bfill" in ev_4[0]["fill_method"]
+    assert ev_4[1]["fill_method"] == "causal_ffill"
+    assert ev_4[2]["fill_method"] == "causal_d1"
 
 
 def test_physical_bounds_validation() -> None:
@@ -280,6 +312,16 @@ def test_physical_bounds_validation() -> None:
     bad_q4.loc[0, "price_da_15m_eur_mwh"] = 4001.0
     with pytest.raises(ValueError, match="price_da_15m_eur_mwh"):
         validate_physical_bounds(panel, bounds, bad_q4)
+
+    bad_inf = panel.copy()
+    bad_inf.loc[0, "residual_load_mw"] = np.inf
+    with pytest.raises(ValueError, match="non-finite"):
+        validate_physical_bounds(bad_inf, bounds)
+
+    bad_q4_inf = q4_15m.copy()
+    bad_q4_inf.loc[0, "price_da_15m_eur_mwh"] = -np.inf
+    with pytest.raises(ValueError, match="non-finite"):
+        validate_physical_bounds(panel, bounds, bad_q4_inf)
 
 
 def test_eeg51_negative_price_audit_blocks_and_days() -> None:
@@ -391,6 +433,52 @@ def test_client_validation_atomic_cleanup_cache_hit_and_redaction(tmp_path: Path
         fetch_smard_series("http://www.smard.de/app/chart_data/4169/DE-LU/index_hour.json")
     with pytest.raises(ValueError, match="scheme/host"):
         fetch_smard_series("https://evil.example/app/chart_data/4169/DE-LU/index_hour.json")
+    with pytest.raises(ValueError, match="userinfo"):
+        fetch_smard_series("https://user:pass@www.smard.de/app/chart_data/4169/DE-LU/index_hour.json")
+    with pytest.raises(ValueError, match="port"):
+        fetch_smard_series("https://www.smard.de:8443/app/chart_data/4169/DE-LU/index_hour.json")
+
+    def _mock_http_resp(status: int, headers: dict[str, str] | None = None, chunks: list[bytes] | None = None) -> MagicMock:
+        resp = MagicMock()
+        resp.status_code = status
+        resp.headers = headers or {}
+        resp.raise_for_status.return_value = None
+        resp.iter_content.return_value = iter(chunks or [])
+        resp.__enter__.return_value = resp
+        resp.__exit__.return_value = False
+        return resp
+
+    smard_url = "https://www.smard.de/app/chart_data/4169/DE-LU/4169_DE-LU_hour_1735689600000.json"
+    for redir_code in (301, 302):
+        with patch("de_bess.data.entsoe_client.requests.get", return_value=_mock_http_resp(redir_code)):
+            with pytest.raises(RuntimeError, match="redirect"):
+                fetch_smard_series(smard_url)
+
+    with patch(
+        "de_bess.data.entsoe_client.requests.get",
+        return_value=_mock_http_resp(200, headers={"Content-Length": "200"}),
+    ):
+        with pytest.raises(ValueError, match="Content-Length"):
+            fetch_smard_series(smard_url, max_bytes=100)
+
+    with patch(
+        "de_bess.data.entsoe_client.requests.get",
+        return_value=_mock_http_resp(200, chunks=[b"x" * 60, b"y" * 60]),
+    ):
+        with pytest.raises(ValueError, match="max_bytes"):
+            fetch_smard_series(smard_url, max_bytes=100)
+
+    valid_json = b'{"series": [[1735689600000, 42.5], [1735693200000, null]]}'
+    with patch(
+        "de_bess.data.entsoe_client.requests.get",
+        return_value=_mock_http_resp(200, headers={"Content-Length": str(len(valid_json))}, chunks=[valid_json]),
+    ):
+        smard_df = fetch_smard_series(smard_url, value_col="price_da_eur_mwh")
+    assert len(smard_df) == 2
+    assert str(smard_df.index.tz) == "UTC"
+    assert smard_df["price_da_eur_mwh"].iloc[0] == 42.5
+    assert np.isnan(smard_df["price_da_eur_mwh"].iloc[1])
+    assert (smard_df["data_source"] == "smard_fallback").all()
 
     # SMARD fallback invoked ONLY after ENTSO-E exhausts retries and tagged cleanly
     fb_df = pd.DataFrame({"price_da_eur_mwh": 77.0}, index=idx_m)
@@ -407,6 +495,117 @@ def test_client_validation_atomic_cleanup_cache_hit_and_redaction(tmp_path: Path
     assert src == "smard_fallback"
     assert (res_df["data_source"] == "smard_fallback").all()
     assert fb_mock.call_count == 1
+
+    # SMARD fallback empty-slice guard
+    empty_fb = MagicMock(
+        return_value=pd.DataFrame(
+            {"price_da_eur_mwh": [77.0]},
+            index=pd.DatetimeIndex(["2020-01-01 00:00"], tz="UTC"),
+        )
+    )
+    ing_fb_empty = ENTSOEIngestor(
+        cfg,
+        raw_dir=tmp_path / "raw_fb_empty",
+        client=boom,
+        api_secret=secret,
+        smard_fallback=empty_fb,
+        sleep_fn=lambda _: None,
+    )
+    with pytest.raises(RuntimeError, match="Empty SMARD.de fallback"):
+        ing_fb_empty.fetch_month("da_prices", "2025-02")
+
+
+def test_batch_live_ingestion_flushing_partial_fallback_and_warm_resume(tmp_path: Path) -> None:
+    import threading
+
+    cfg = load_config()
+    raw_dir = tmp_path / "batch_raw"
+    lock = threading.Lock()
+    da_spans: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    load_spans: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    ws_spans: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    fail_tail_once = {"done": False}
+
+    def _make_client() -> MagicMock:
+        c = MagicMock()
+
+        def _da(zone: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+            with lock:
+                da_spans.append((start, end))
+            idx = pd.date_range(start, end, freq="h", tz="UTC")
+            return pd.Series(60.0, index=idx.tz_convert("Europe/Berlin"))
+
+        def _load(zone: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+            with lock:
+                load_spans.append((start, end))
+                # Fail the trailing 1h UTC block (2025-03-01T00..01) so 2025-01 flushes incrementally
+                # while 2025-02 falls back cleanly to per-month fetch_month!
+                if start == pd.Timestamp("2025-03-01 00:00:00", tz="UTC") and not fail_tail_once["done"]:
+                    raise RuntimeError("transient tail outage")
+            idx = pd.date_range(start, end, freq="h", tz="UTC")
+            return pd.DataFrame({"Forecasted Load": 51000.0}, index=idx.tz_convert("Europe/Berlin"))
+
+        def _ws(zone: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+            with lock:
+                ws_spans.append((start, end))
+            idx = pd.date_range(start, end, freq="h", tz="UTC")
+            return pd.DataFrame(
+                {"Solar": 200.0, "Wind Onshore": 1500.0, "Wind Offshore": 600.0},
+                index=idx.tz_convert("Europe/Berlin"),
+            )
+
+        c.query_day_ahead_prices.side_effect = _da
+        c.query_load_forecast.side_effect = _load
+        c.query_wind_and_solar_forecast.side_effect = _ws
+        return c
+
+    ing = ENTSOEIngestor(
+        cfg,
+        raw_dir=raw_dir,
+        client_factory=_make_client,
+        sleep_fn=lambda _: None,
+        backoff_base_s=0.0,
+        polite_pause_s=0.0,
+        max_workers=3,
+    )
+    # Flip fail_tail_once only once per-month retry starts (inside fetch_month)
+    orig_fetch_month = ing.fetch_month
+
+    def _wrapped_fetch_month(series: str, month: str) -> tuple[pd.DataFrame, str]:
+        assert series == "load_forecast" and month == "2025-02"
+        # 2025-01 MUST already be flushed atomically to disk before per-month retry!
+        assert (raw_dir / "load_forecast_2025-01.parquet").exists()
+        with lock:
+            fail_tail_once["done"] = True
+        return orig_fetch_month(series, month)
+
+    ing.fetch_month = _wrapped_fetch_month  # type: ignore[method-assign]
+    merged = ing.fetch_all_months(months=["2025-01", "2025-02"])
+
+    assert set(merged.keys()) == set(SERIES_NAMES)
+    # DA prices fetched in 1 single yearly span covering both 2025-01 and 2025-02 (±2h)
+    assert len(da_spans) == 1
+    assert da_spans[0] == (
+        pd.Timestamp("2024-12-31 21:00:00", tz="UTC"),
+        pd.Timestamp("2025-03-01 01:00:00", tz="UTC"),
+    )
+    # Wind/solar fetched in 4 exact <=1 UTC calendar-month blocks (leading 3h, Jan, Feb, trailing 1h)
+    assert len(ws_spans) == 4
+    assert fail_tail_once["done"] is True
+    assert len(list(raw_dir.glob("*.parquet"))) == 6
+
+    # Warm resume: 0 API calls, 6 cache hits, factory never invoked
+    warm_factory = MagicMock(side_effect=AssertionError("should not construct client on warm cache"))
+    ing_warm = ENTSOEIngestor(
+        cfg,
+        raw_dir=raw_dir,
+        client_factory=warm_factory,
+        sleep_fn=lambda _: None,
+    )
+    ing_warm.fetch_all_months(months=["2025-01", "2025-02"])
+    assert ing_warm.api_calls == 0
+    assert ing_warm.cache_hits == 6
+    warm_factory.assert_not_called()
 
 
 def test_persisted_processed_parquets_invariants() -> None:
@@ -447,10 +646,30 @@ def test_persisted_processed_parquets_invariants() -> None:
         atol=1e-10,
     )
 
+    assert int(panel["timestamp_de"].duplicated().sum()) == 0
+    assert int((panel["dst_flag"] == "dst_interp").sum()) == 3
+    assert int((panel["dst_flag"] == "dst_avg").sum()) == 3
+
     q4 = pd.read_parquet(q4_path)
     assert len(q4) == 8_836
     assert int(q4.isna().sum().sum()) == 0
     assert str(q4["timestamp_utc"].dt.tz) == "UTC"
     assert q4["timestamp_de"].dt.tz is None
+    assert int(q4["timestamp_utc"].duplicated().sum()) == 0
+    assert int(q4["timestamp_de"].duplicated().sum()) == 4
     assert int(q4["is_dst_fallback_second_hour"].sum()) == 4
     validate_physical_bounds(panel, load_config()["data"]["bounds"], q4)
+
+    # Exact cross-table agreement on 2025-10-01 00:00 cutover and 2025-10-26 02:00 DST fall-back
+    p_cut = panel.loc[panel["timestamp_de"] == pd.Timestamp("2025-10-01 00:00:00"), "price_da_eur_mwh"].iloc[0]
+    q_cut = q4.loc[
+        q4["timestamp_de"].between("2025-10-01 00:00:00", "2025-10-01 00:45:00"),
+        "price_da_15m_eur_mwh",
+    ]
+    assert len(q_cut) == 4
+    np.testing.assert_allclose(p_cut, float(q_cut.mean()), atol=1e-10)
+
+    p_fb = panel.loc[panel["timestamp_de"] == pd.Timestamp("2025-10-26 02:00:00"), "price_da_eur_mwh"].iloc[0]
+    q_fb = q4.loc[(q4["date"] == "2025-10-26") & (q4["hour"] == 2), "price_da_15m_eur_mwh"]
+    assert len(q_fb) == 8
+    np.testing.assert_allclose(p_fb, float(q_fb.mean()), atol=1e-10)
