@@ -1,0 +1,339 @@
+{
+  "project": "01_DE_bess_arbitrage",
+  "bidding_zone": "DE_LU",
+  "currency": "EUR",
+  "oos_year": 2025,
+  "forecast_source": "cached",
+  "oos_lock": {
+    "status": "frozen_2024_oos",
+    "sha256": "726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54"
+  },
+  "battery": {
+    "power_mw": 1.0,
+    "energy_mwh": 2.0,
+    "default_max_daily_cycles": 1.5,
+    "regimes": {
+      "ideal": {
+        "round_trip_efficiency": 0.9,
+        "c_deg_eur_mwh": 0.0,
+        "tie_breaker_eur_mwh": 0.0001
+      },
+      "realistic": {
+        "round_trip_efficiency": 0.85,
+        "c_deg_eur_mwh": 20.0,
+        "tie_breaker_eur_mwh": 0.0
+      }
+    }
+  },
+  "headline_kpis": {
+    "realistic": {
+      "pf_net_eur_mw_yr": 59763.83,
+      "ens_ewa_net_eur_mw_yr": 56622.71,
+      "ens_ewa_capture_pct": 94.74,
+      "ens_ewa_efc": 390.28,
+      "stochastic_ewa_net_eur_mw_yr": 56122.02,
+      "stochastic_ewa_capture_pct": 93.91,
+      "stochastic_ewa_efc": 382.89,
+      "lear_long_net_eur_mw_yr": 55267.21,
+      "lear_vanilla_net_eur_mw_yr": 55459.48,
+      "lgbm_net_eur_mw_yr": 55650.31,
+      "rule_quantile_net_eur_mw_yr": 23424.81,
+      "naive_net_eur_mw_yr": 48292.64
+    },
+    "ideal": {
+      "pf_net_eur_mw_yr": 82807.57,
+      "ens_ewa_net_eur_mw_yr": 79472.21,
+      "ens_ewa_capture_pct": 95.97,
+      "ens_ewa_efc": 518.11,
+      "stochastic_ewa_net_eur_mw_yr": 78923.57,
+      "stochastic_ewa_capture_pct": 95.31,
+      "stochastic_ewa_efc": 514.49
+    },
+    "ens_ewa_mae_eur_mwh": 11.4218,
+    "ens_ewa_rmae": 0.4159,
+    "ens_ewa_pinball_band_eur_mwh": 3.9211
+  },
+  "h1_h4_verdicts": [
+    {
+      "hypothesis_id": "H1",
+      "short_name": "German Physical Fundamentals Lift",
+      "metric": "realistic_capture_rate_vs_pf_pct",
+      "verdict": "MIXED",
+      "primary_value": 94.7441200904516,
+      "benchmark_value": 92.79773536103917,
+      "delta_value": 1.9463847294124204,
+      "unit": "%",
+      "summary": "2/3 split-physical models beat both naive (80.81%) and merged lear_vanilla (92.80%) on realistic capture rate: lear_long=92.48%, lgbm=93.12%, ens_ewa=94.74%."
+    },
+    {
+      "hypothesis_id": "H2",
+      "short_name": "Forecast Combination Paradox",
+      "metric": "realistic_net_revenue_eur_mw_yr",
+      "verdict": "MIXED",
+      "primary_value": 56622.71421025643,
+      "benchmark_value": 56585.92069346228,
+      "delta_value": 36.79351679415413,
+      "unit": "EUR/MW/yr",
+      "summary": "ens_ewa=56,623, lgbm=55,650 vs lear_short=52,744, lear_long=55,267, ens_equal=56,586 EUR/MW/yr (realistic)."
+    },
+    {
+      "hypothesis_id": "H3",
+      "short_name": "CVaR80 Stochastic vs Deterministic",
+      "metric": "delta_net_revenue_eur_mw_yr",
+      "verdict": "FAIL",
+      "primary_value": 56122.01627123039,
+      "benchmark_value": 56622.71421025643,
+      "delta_value": -500.6979390260385,
+      "unit": "EUR/MW/yr",
+      "summary": "stochastic_ewa=56,122 EUR/MW/yr (382.9 EFC) vs ens_ewa=56,623 EUR/MW/yr (390.3 EFC): delta_rev=-501 EUR (-0.88%), delta_EFC=-1.89%."
+    },
+    {
+      "hypothesis_id": "H4a",
+      "short_name": "Q4 2025 SDAC 15-min MTU Uplift",
+      "metric": "pf_realistic_uplift_pct",
+      "verdict": "PASS",
+      "primary_value": 25.544196009098332,
+      "benchmark_value": 5.0,
+      "delta_value": 20.544196009098332,
+      "unit": "%",
+      "summary": "Realistic Q4 15m vs 60m PF upper bound: 9,623 vs 7,665 EUR/MW (+25.54%); D-1 persistence lower bound: 4,681 vs 3,747 EUR/MW (+24.93%)."
+    },
+    {
+      "hypothesis_id": "H4b",
+      "short_name": "Cycling Headroom at c_deg=20",
+      "metric": "net_revenue_gain_1.0_to_2.0_eur_mw_yr",
+      "verdict": "PASS",
+      "primary_value": 57833.94412560067,
+      "benchmark_value": 51763.772321445096,
+      "delta_value": 6070.171804155572,
+      "unit": "EUR/MW/yr",
+      "summary": "c_deg=20 EUR/MWh: PF 1.0/1.5/2.0=54,298/59,764/61,220; ens_ewa 1.0/1.5/2.0=51,764/56,623/57,834 EUR/MW/yr."
+    }
+  ],
+  "q4_15m_summary": [
+    {
+      "period": "Q4_2025",
+      "granularity": "quarterly_summary",
+      "strategy": "perfect_foresight",
+      "regime": "realistic",
+      "rev_15m_eur_mw": 9622.533934269119,
+      "rev_60m_eur_mw": 7664.658534729684,
+      "uplift_eur_mw": 1957.8753995394345,
+      "uplift_pct": 25.544196009098332,
+      "gross_15m_eur_mw": 13275.25109131509,
+      "gross_60m_eur_mw": 10842.907470067375,
+      "wear_15m_eur_mw": 3652.717157045974,
+      "wear_60m_eur_mw": 3178.2489353376895,
+      "efc_15m": 91.31792892614938,
+      "efc_60m": 79.45622338344225,
+      "days": 92,
+      "steps_15m": 8836,
+      "steps_60m": 2208
+    },
+    {
+      "period": "Q4_2025",
+      "granularity": "quarterly_summary",
+      "strategy": "perfect_foresight",
+      "regime": "ideal",
+      "rev_15m_eur_mw": 15520.550245352124,
+      "rev_60m_eur_mw": 13046.95990840517,
+      "uplift_eur_mw": 2473.5903369469543,
+      "uplift_pct": 18.95913189212306,
+      "gross_15m_eur_mw": 15520.550245352124,
+      "gross_60m_eur_mw": 13046.95990840517,
+      "wear_15m_eur_mw": 0.0,
+      "wear_60m_eur_mw": 0.0,
+      "efc_15m": 137.30723319220203,
+      "efc_60m": 130.11971585516181,
+      "days": 92,
+      "steps_15m": 8836,
+      "steps_60m": 2208
+    },
+    {
+      "period": "Q4_2025",
+      "granularity": "quarterly_summary",
+      "strategy": "d1_persistence",
+      "regime": "realistic",
+      "rev_15m_eur_mw": 4681.0653116325075,
+      "rev_60m_eur_mw": 3746.830024805203,
+      "uplift_eur_mw": 934.2352868273047,
+      "uplift_pct": 24.93401837399537,
+      "gross_15m_eur_mw": 8383.654290849312,
+      "gross_60m_eur_mw": 7002.078960142892,
+      "wear_15m_eur_mw": 3702.5889792168027,
+      "wear_60m_eur_mw": 3255.2489353376895,
+      "efc_15m": 92.56472448042008,
+      "efc_60m": 81.38122338344226,
+      "days": 92,
+      "steps_15m": 8836,
+      "steps_60m": 2208
+    },
+    {
+      "period": "Q4_2025",
+      "granularity": "quarterly_summary",
+      "strategy": "d1_persistence",
+      "regime": "ideal",
+      "rev_15m_eur_mw": 10560.229098836124,
+      "rev_60m_eur_mw": 9497.525591181495,
+      "uplift_eur_mw": 1062.703507654629,
+      "uplift_pct": 11.189267114387722,
+      "gross_15m_eur_mw": 10560.229098836124,
+      "gross_60m_eur_mw": 9497.525591181495,
+      "wear_15m_eur_mw": 0.0,
+      "wear_60m_eur_mw": 0.0,
+      "efc_15m": 137.30723319220206,
+      "efc_60m": 130.5697158551618,
+      "days": 92,
+      "steps_15m": 8836,
+      "steps_60m": 2208
+    }
+  ],
+  "de_2024_vs_2025_summary": {
+    "2024": {
+      "month": 0,
+      "period": "Annual",
+      "days": 366,
+      "hours": 8784,
+      "mean_price_eur_mwh": 78.51027037795994,
+      "std_price_eur_mwh": 52.726571725359385,
+      "min_price_eur_mwh": -135.45,
+      "max_price_eur_mwh": 936.28,
+      "mean_daily_spread_eur_mwh": 111.20453551912568,
+      "neg_hours": 457,
+      "neg_share_pct": 5.2,
+      "zero_or_neg_hours": 519,
+      "eeg_blocks_ge4h": 57,
+      "eeg_days_ge4h": 56,
+      "eeg_blocks_ge1h": 90,
+      "pf_realistic_net_eur_mw": 49900.88820525656,
+      "pf_ideal_net_eur_mw": 72936.1434540224,
+      "pf_realistic_efc": 391.63593689408407,
+      "pf_ideal_efc": 521.3038807576875
+    },
+    "2025": {
+      "month": 0,
+      "period": "Annual",
+      "days": 365,
+      "hours": 8760,
+      "mean_price_eur_mwh": 89.32262357305936,
+      "std_price_eur_mwh": 52.10010349773072,
+      "min_price_eur_mwh": -250.32,
+      "max_price_eur_mwh": 583.4,
+      "mean_daily_spread_eur_mwh": 124.13242465753426,
+      "neg_hours": 576,
+      "neg_share_pct": 6.58,
+      "zero_or_neg_hours": 654,
+      "eeg_blocks_ge4h": 79,
+      "eeg_days_ge4h": 78,
+      "eeg_blocks_ge1h": 104,
+      "pf_realistic_net_eur_mw": 59763.8293080342,
+      "pf_ideal_net_eur_mw": 82807.56842398162,
+      "pf_realistic_efc": 382.2317524830456,
+      "pf_ideal_efc": 512.5933471420916
+    }
+  },
+  "weather_regime_days_2025": {
+    "Normal Low-Vol": 206,
+    "PV Deep Negative": 92,
+    "Winter Dunkelflaute Spike": 67
+  },
+  "dominance_audit": {
+    "daily_evaluations": 14600,
+    "daily_dominance_violations": 0,
+    "annual_pf_checks": [
+      {
+        "regime": "realistic",
+        "horizon_mode": "rolling",
+        "pf_net_eur_mw_yr": 59763.83,
+        "best_non_pf_net_eur_mw_yr": 56622.71,
+        "strictly_below_pf": true
+      },
+      {
+        "regime": "ideal",
+        "horizon_mode": "rolling",
+        "pf_net_eur_mw_yr": 82807.57,
+        "best_non_pf_net_eur_mw_yr": 79472.21,
+        "strictly_below_pf": true
+      },
+      {
+        "regime": "realistic",
+        "horizon_mode": "daily_reset",
+        "pf_net_eur_mw_yr": 58159.69,
+        "best_non_pf_net_eur_mw_yr": 54547.52,
+        "strictly_below_pf": true
+      },
+      {
+        "regime": "ideal",
+        "horizon_mode": "daily_reset",
+        "pf_net_eur_mw_yr": 81961.49,
+        "best_non_pf_net_eur_mw_yr": 78377.96,
+        "strictly_below_pf": true
+      }
+    ]
+  },
+  "benchmarks_de": {
+    "unit": "EUR/MW/year",
+    "asset_profile": "1 MW / 2 MWh (2-hour duration) standalone grid-scale BESS, DE-LU",
+    "note": "Public commentary from European BESS market observers (e.g., Modo Energy public research, Enspired market briefs, and regelleistung.net auction structure) emphasizes that pure Day-Ahead (DA) arbitrage captures only part of a German commercial battery's total revenue stack. Real-world optimized portfolios co-optimize across DA, Continuous Intraday (IDC), Intraday Auctions (IDA1-IDA3), and balancing reserves (FCR, aFRR capacity, aFRR energy).\n",
+    "revenue_stack_context": {
+      "da_only_arbitrage": {
+        "label": "Pure DA arbitrage (this repo's scope)",
+        "indicative_range": true,
+        "notes": "Single-market Day-Ahead spot arbitrage modeled on ENTSO-E DE-LU prices. Excludes intraday re-trading, FCR/aFRR capacity payments, aFRR energy activation, network charges, and bid-ask / order-book slippage.\n"
+      },
+      "full_stack_reference": {
+        "label": "Multi-market German 2h BESS stack (indicative public context)",
+        "indicative_range": true,
+        "low_eur_mw_yr": 100000,
+        "high_eur_mw_yr": 250000,
+        "notes": "Broad illustrative order-of-magnitude band for actively optimized German 2h BESS combining FCR/aFRR capacity, aFRR energy, DA, and IDC during recent high-volatility years (order of ~100k-250k EUR/MW/year gross depending on year, pre-qualification, and reserve pricing; NOT an exact single-year figure and NOT directly comparable to net-of-degradation DA-only results).\n"
+      },
+      "sources": [
+        {
+          "name": "ENTSO-E Transparency Platform (DE-LU)",
+          "url": "https://transparency.entsoe.eu/",
+          "role": "Primary DA price, load forecast, and wind/solar forecast source"
+        },
+        {
+          "name": "regelleistung.net (German TSOs)",
+          "url": "https://www.regelleistung.net/",
+          "role": "Official FCR, aFRR, and mFRR auction platform (excluded from DA-only scope)"
+        },
+        {
+          "name": "Modo Energy public European BESS commentary",
+          "url": "https://modoenergy.com/",
+          "role": "Public qualitative context on European 2h BESS multi-market revenue stacking"
+        },
+        {
+          "name": "Enspired public battery optimization commentary",
+          "url": "https://www.enspired-trading.com/",
+          "role": "Public qualitative context on DE-LU DA + IDC + ancillary co-optimization"
+        }
+      ]
+    }
+  },
+  "pipeline_elapsed_seconds": 295.87,
+  "storage_budget": {
+    "limit_bytes": 10485760,
+    "data_processed_total_bytes": 4938883,
+    "data_processed_total_mb": 4.7101,
+    "kpis_summary_bytes": 12319,
+    "file_bytes": {
+      "annual_performance_de.parquet": 18660,
+      "cycling_frontier_de.parquet": 10888,
+      "daily_dispatch_2025_de.parquet": 569345,
+      "de_2024_vs_2025.parquet": 15712,
+      "dm_matrix_de.parquet": 4895,
+      "ewa_weights_de.parquet": 36241,
+      "failure_matrix_de.parquet": 15939,
+      "forecasts_de.parquet": 967142,
+      "hourly_dispatch_2025_de.parquet": 1347876,
+      "hypotheses_verdicts.parquet": 7260,
+      "panel_de.parquet": 1701216,
+      "prices_15m_q4_2025_de.parquet": 188658,
+      "q4_15m_uplift_de.parquet": 32343,
+      "trader_postmortems_de.json": 10389,
+      "kpis_summary.json": 12319
+    }
+  }
+}
