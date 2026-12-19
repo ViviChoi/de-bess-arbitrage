@@ -120,6 +120,7 @@
       "rev_60m_eur_mw": 7664.658534729684,
       "uplift_eur_mw": 1957.8753995394345,
       "uplift_pct": 25.544196009098332,
+      "rev_60m_nonpositive": false,
       "gross_15m_eur_mw": 13275.25109131509,
       "gross_60m_eur_mw": 10842.907470067375,
       "wear_15m_eur_mw": 3652.717157045974,
@@ -139,6 +140,7 @@
       "rev_60m_eur_mw": 13046.95990840517,
       "uplift_eur_mw": 2473.5903369469543,
       "uplift_pct": 18.95913189212306,
+      "rev_60m_nonpositive": false,
       "gross_15m_eur_mw": 15520.550245352124,
       "gross_60m_eur_mw": 13046.95990840517,
       "wear_15m_eur_mw": 0.0,
@@ -158,6 +160,7 @@
       "rev_60m_eur_mw": 3746.830024805203,
       "uplift_eur_mw": 934.2352868273047,
       "uplift_pct": 24.93401837399537,
+      "rev_60m_nonpositive": false,
       "gross_15m_eur_mw": 8383.654290849312,
       "gross_60m_eur_mw": 7002.078960142892,
       "wear_15m_eur_mw": 3702.5889792168027,
@@ -177,6 +180,7 @@
       "rev_60m_eur_mw": 9497.525591181495,
       "uplift_eur_mw": 1062.703507654629,
       "uplift_pct": 11.189267114387722,
+      "rev_60m_nonpositive": false,
       "gross_15m_eur_mw": 10560.229098836124,
       "gross_60m_eur_mw": 9497.525591181495,
       "wear_15m_eur_mw": 0.0,
@@ -188,6 +192,89 @@
       "steps_60m": 2208
     }
   ],
+  "q4_15m_uplift": {
+    "non_dst_91d_summary": [
+      {
+        "strategy": "perfect_foresight",
+        "regime": "realistic",
+        "days": 91,
+        "rev_15m_eur_mw": 9583.74,
+        "rev_60m_eur_mw": 7640.45,
+        "uplift_eur_mw": 1943.29,
+        "uplift_pct": 25.43
+      },
+      {
+        "strategy": "perfect_foresight",
+        "regime": "ideal",
+        "days": 91,
+        "rev_15m_eur_mw": 15431.87,
+        "rev_60m_eur_mw": 12976.7,
+        "uplift_eur_mw": 2455.17,
+        "uplift_pct": 18.92
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "realistic",
+        "days": 91,
+        "rev_15m_eur_mw": 4661.07,
+        "rev_60m_eur_mw": 3724.16,
+        "uplift_eur_mw": 936.9,
+        "uplift_pct": 25.16
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "ideal",
+        "days": 91,
+        "rev_15m_eur_mw": 10499.46,
+        "rev_60m_eur_mw": 9429.42,
+        "uplift_eur_mw": 1070.04,
+        "uplift_pct": 11.35
+      }
+    ],
+    "dst_2025_10_26_rows": [
+      {
+        "strategy": "perfect_foresight",
+        "regime": "realistic",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 38.79,
+        "rev_60m_eur_mw": 24.21,
+        "uplift_eur_mw": 14.59
+      },
+      {
+        "strategy": "perfect_foresight",
+        "regime": "ideal",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 88.68,
+        "rev_60m_eur_mw": 70.26,
+        "uplift_eur_mw": 18.42
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "realistic",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 20.0,
+        "rev_60m_eur_mw": 22.67,
+        "uplift_eur_mw": -2.67
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "ideal",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 60.77,
+        "rev_60m_eur_mw": 68.1,
+        "uplift_eur_mw": -7.33
+      }
+    ],
+    "daily_rev_60m_nonpositive_count": 100
+  },
   "de_2024_vs_2025_summary": {
     "2024": {
       "month": 0,
@@ -246,28 +333,28 @@
         "horizon_mode": "rolling",
         "pf_net_eur_mw_yr": 59763.83,
         "best_non_pf_net_eur_mw_yr": 56622.71,
-        "strictly_below_pf": true
+        "at_or_below_pf": true
       },
       {
         "regime": "ideal",
         "horizon_mode": "rolling",
         "pf_net_eur_mw_yr": 82807.57,
         "best_non_pf_net_eur_mw_yr": 79472.21,
-        "strictly_below_pf": true
+        "at_or_below_pf": true
       },
       {
         "regime": "realistic",
         "horizon_mode": "daily_reset",
         "pf_net_eur_mw_yr": 58159.69,
         "best_non_pf_net_eur_mw_yr": 54547.52,
-        "strictly_below_pf": true
+        "at_or_below_pf": true
       },
       {
         "regime": "ideal",
         "horizon_mode": "daily_reset",
         "pf_net_eur_mw_yr": 81961.49,
         "best_non_pf_net_eur_mw_yr": 78377.96,
-        "strictly_below_pf": true
+        "at_or_below_pf": true
       }
     ]
   },
@@ -312,12 +399,12 @@
       ]
     }
   },
-  "pipeline_elapsed_seconds": 295.87,
+  "pipeline_elapsed_seconds": 298.25,
   "storage_budget": {
     "limit_bytes": 10485760,
-    "data_processed_total_bytes": 4938883,
-    "data_processed_total_mb": 4.7101,
-    "kpis_summary_bytes": 12319,
+    "data_processed_total_bytes": 4941207,
+    "data_processed_total_mb": 4.7123,
+    "kpis_summary_bytes": 14592,
     "file_bytes": {
       "annual_performance_de.parquet": 18660,
       "cycling_frontier_de.parquet": 10888,
@@ -331,9 +418,9 @@
       "hypotheses_verdicts.parquet": 7260,
       "panel_de.parquet": 1701216,
       "prices_15m_q4_2025_de.parquet": 188658,
-      "q4_15m_uplift_de.parquet": 32343,
+      "q4_15m_uplift_de.parquet": 32394,
       "trader_postmortems_de.json": 10389,
-      "kpis_summary.json": 12319
+      "kpis_summary.json": 14592
     }
   }
 }

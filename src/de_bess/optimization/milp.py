@@ -442,7 +442,7 @@ def compute_rule_quantile_dispatch(
         if daily_reset:
             if soc > soc_target + _EPS:
                 req_dis_mwh = (soc - soc_target) * energy_mwh * eta
-                if req_dis_mwh >= power_mw * rem_time - _EPS or req_dis_mwh >= dis_rem_mwh - _EPS:
+                if req_dis_mwh >= power_mw * rem_time - _EPS:
                     dis = min(power_mw, req_dis_mwh / dt_hours, dis_rem_mwh / dt_hours)
                     if dis > _EPS:
                         p_dis[t] = dis
@@ -506,6 +506,7 @@ def run_rolling_strategy(
     tie_breaker_eur_mwh: float = 0.0,
     power_mw: float = 1.0,
     energy_mwh: float = 2.0,
+    dt_hours: float = 1.0,
     soc_init: float = 0.5,
     daily_reset: bool = False,
     scenarios_by_date: dict[str, np.ndarray] | None = None,
@@ -535,6 +536,8 @@ def run_rolling_strategy(
         raise ValueError("Provide either scenarios_by_date or prior_7d_by_date, not both.")
     if scenarios_by_date is None and forecast_prices is None:
         raise ValueError("forecast_prices is required for deterministic and rule_quantile strategies.")
+    if dt_hours <= 0.0:
+        raise ValueError(f"dt_hours must be > 0, got {dt_hours}")
     if forecast_prices is not None:
         fc = np.asarray(forecast_prices, dtype=np.float64)
         if fc.shape != (n_days, n_steps):
@@ -542,7 +545,7 @@ def run_rolling_strategy(
     else:
         fc = None
 
-    active_det = det_solver or DeterministicBESSSolver(power_mw=power_mw, energy_mwh=energy_mwh, n_steps=n_steps, dt_hours=1.0)
+    active_det = det_solver or DeterministicBESSSolver(power_mw=power_mw, energy_mwh=energy_mwh, n_steps=n_steps, dt_hours=dt_hours)
     # Matched-SOC PF benchmark uses tie_breaker=0.0 so it is the exact mathematical upper bound on total_value
     active_pf = pf_solver or active_det
     active_stoch: StochasticCVaRSolver | None = None
@@ -553,7 +556,7 @@ def run_rolling_strategy(
             energy_mwh=energy_mwh,
             n_steps=n_steps,
             n_scenarios=int(sample_scen.shape[0]),
-            dt_hours=1.0,
+            dt_hours=dt_hours,
             alpha=cvar_alpha,
             beta=cvar_beta,
         )
@@ -586,7 +589,7 @@ def run_rolling_strategy(
                 soc_init=day_soc_init,
                 power_mw=power_mw,
                 energy_mwh=energy_mwh,
-                dt_hours=1.0,
+                dt_hours=dt_hours,
                 rte=rte,
                 max_daily_cycles=max_daily_cycles,
                 q_low=q_low,
@@ -613,14 +616,26 @@ def run_rolling_strategy(
             p_ch_mw=res.p_ch_mw,
             p_dis_mw=res.p_dis_mw,
             realized_prices=p_real,
-            dt_hours=1.0,
+            dt_hours=dt_hours,
             c_deg_eur_mwh=c_deg_eur_mwh,
             energy_mwh=energy_mwh,
         )
         total_val = settled["net_profit_eur"] + v_end * energy_mwh * (day_soc_end - day_soc_init)
 
         # Matched-soc_init single-day PF dominance benchmark (tie_breaker=0.0 exact ceiling)
-        pf_key = (date_str, round(day_soc_init, 10), round(v_end, 10), round(rte, 10), round(c_deg_eur_mwh, 10), round(max_daily_cycles, 10), bool(daily_reset))
+        pf_key = (
+            date_str,
+            round(power_mw, 10),
+            round(energy_mwh, 10),
+            int(n_steps),
+            round(dt_hours, 10),
+            round(day_soc_init, 10),
+            round(v_end, 10),
+            round(rte, 10),
+            round(c_deg_eur_mwh, 10),
+            round(max_daily_cycles, 10),
+            bool(daily_reset),
+        )
         if pf_cache is not None and pf_key in pf_cache:
             pf_net_val, pf_total_val = pf_cache[pf_key]
         else:
@@ -638,7 +653,7 @@ def run_rolling_strategy(
                 p_ch_mw=pf_res.p_ch_mw,
                 p_dis_mw=pf_res.p_dis_mw,
                 realized_prices=p_real,
-                dt_hours=1.0,
+                dt_hours=dt_hours,
                 c_deg_eur_mwh=c_deg_eur_mwh,
                 energy_mwh=energy_mwh,
             )
@@ -671,8 +686,8 @@ def run_rolling_strategy(
         )
 
         for t in range(n_steps):
-            h_gross = float(p_real[t] * (res.p_dis_mw[t] - res.p_ch_mw[t]))
-            h_wear = float(c_deg_eur_mwh * res.p_dis_mw[t])
+            h_gross = float(p_real[t] * (res.p_dis_mw[t] - res.p_ch_mw[t]) * dt_hours)
+            h_wear = float(c_deg_eur_mwh * res.p_dis_mw[t] * dt_hours)
             hourly_records.append(
                 {
                     "date": date_str,

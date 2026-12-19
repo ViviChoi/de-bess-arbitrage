@@ -61,6 +61,9 @@ def test_kpis_summary_oos_lock_and_embedded_benchmarks() -> None:
     assert "benchmarks_de" in kpis
     assert "revenue_stack_context" in kpis["benchmarks_de"]
     assert kpis["dominance_audit"]["daily_dominance_violations"] == 0
+    assert all(c["at_or_below_pf"] for c in kpis["dominance_audit"]["annual_pf_checks"])
+    assert len(kpis["q4_15m_uplift"]["non_dst_91d_summary"]) == 4
+    assert len(kpis["q4_15m_uplift"]["dst_2025_10_26_rows"]) == 4
 
 
 def test_annual_daily_hourly_physics_and_dominance_gates() -> None:
@@ -99,9 +102,12 @@ def test_cycling_frontier_float64_keys_and_monotonicity() -> None:
     pf = fr.loc[fr["strategy"] == "perfect_foresight"]
     for c_deg, grp in pf.groupby("c_deg_eur_mwh"):
         g = grp.sort_values("max_daily_cycles")
-        # Allowing minor rolling myopic carry-over tolerance while verifying non-decreasing PF frontier
-        assert g["net_revenue_eur_mw_yr"].iloc[2] >= g["net_revenue_eur_mw_yr"].iloc[0] - 1.0, (
-            f"PF frontier inverted at c_deg={c_deg}"
+        # Check BOTH 1.0 -> 1.5 and 1.5 -> 2.0 steps (small rolling myopic carry-over tolerance)
+        assert g["net_revenue_eur_mw_yr"].iloc[1] >= g["net_revenue_eur_mw_yr"].iloc[0] - 1.0, (
+            f"PF frontier inverted on 1.0->1.5 at c_deg={c_deg}"
+        )
+        assert g["net_revenue_eur_mw_yr"].iloc[2] >= g["net_revenue_eur_mw_yr"].iloc[1] - 1.0, (
+            f"PF frontier inverted on 1.5->2.0 at c_deg={c_deg}"
         )
 
 
@@ -126,6 +132,11 @@ def test_q4_15m_uplift_failure_matrix_verdicts_and_postmortems() -> None:
     assert (q_sum["steps_60m"] == 2208).all()
     assert set(q_sum["strategy"]) == {"perfect_foresight", "d1_persistence"}
     assert set(q_sum["regime"]) == {"realistic", "ideal"}
+    assert q4["rev_60m_nonpositive"].dtype == bool
+    assert np.array_equal(q4["rev_60m_nonpositive"].to_numpy(), (q4["rev_60m_eur_mw"] <= 1e-6).to_numpy())
+    nonpos_rows = q4.loc[q4["rev_60m_nonpositive"]]
+    assert len(nonpos_rows) > 0
+    assert (nonpos_rows["uplift_pct"] == 0.0).all()
 
     fm = pd.read_parquet(PROC_DIR / "failure_matrix_de.parquet")
     assert set(fm["slice_type"]) == {"monthly", "seasonal", "day_type", "weather_regime"}

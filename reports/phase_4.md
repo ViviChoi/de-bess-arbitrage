@@ -1,6 +1,6 @@
 # Phase 4 Report — Full 2025 `DE_LU` Results, H1–H4 Verdicts, Q4 15m Uplift & Diagnostics
 
-> **Status**: PASS — End-to-end `python -m de_bess.pipeline` completed silently in `295.87s` under frozen 2024 OOS lock (`726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54`, zero 2025 retuning). Total `data/processed/` size: **`4,938,883 bytes` (`4.710 MB < 10 MB`)** with exact fixed-point byte parity in `kpis_summary.json`. Full test suite: **`45/45` passed (`0` warnings)**.
+> **Status**: PASS — End-to-end `python -m de_bess.pipeline` completed silently in `298.25s` under frozen 2024 OOS lock (`726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54`, zero 2025 retuning). Total `data/processed/` size: **`4,941,207 bytes` (`4.712 MB < 10 MB`)** with exact fixed-point byte parity in `kpis_summary.json`. Full test suite: **`45/45` passed (`0` warnings)**.
 
 ## 1. Honest Falsifiable Hypothesis Verdicts (Zero Post-Hoc Retuning)
 
@@ -54,7 +54,18 @@ On `2025-12-03` (the #1 largest `ens_ewa` matched-SOC shortfall day), `stochasti
 | `perfect_foresight` | `ideal` | **15,520.55** | 13,046.96 | +2,473.59 | **+18.96%** | 137.31 | 130.12 |
 | `d1_persistence` | `ideal` | **10,560.23** | 9,497.53 | +1,062.70 | **+11.19%** | 137.31 | 130.57 |
 
-*Monthly `realistic` breakdown*: `2025-10` PF `+25.33%` (persistence `+22.49%`), `2025-11` PF `+28.51%` (persistence `+36.86%`), `2025-12` PF `+20.47%` (persistence `-7.22%`, showing that blind `D-1` quarter-hour persistence can lose money when winter intra-hour spikes shift timing). Note: Q4 standalone simulation initializes `2025-10-01` at `soc_init = 0.5`, accounting for the small `92.57 EUR` October boundary offset vs full-year rolling PF (`4,432.59` vs `4,340.02 EUR`); November (`2,160.40`) and December (`1,071.67`) match to the cent.
+*Monthly `realistic` breakdown*: `2025-10` PF `+25.33%` (persistence `+22.49%`), `2025-11` PF `+28.51%` (persistence `+36.86%`), `2025-12` PF `+20.47%` (persistence `-7.22%`, `81.55` vs `87.89 EUR/MW`, showing that blind `D-1` quarter-hour persistence can lose money when winter intra-hour spikes shift timing). Monthly and quarterly summaries have **zero** non-positive `rev_60m_eur_mw` denominators; at the daily level, **`100`** rows have `rev_60m_eur_mw <= 1e-6`, where `q4_15m_uplift_de.parquet` flags `rev_60m_nonpositive = True` and sets `uplift_pct = 0.0` (avoiding misleading sign-inversion percentages such as `2025-10-12`, `+25.96` vs `-125.96 EUR/MW`). Note: Q4 standalone simulation initializes `2025-10-01` at `soc_init = 0.5`, accounting for the small `92.57 EUR` October boundary offset vs full-year rolling PF (`4,432.59` vs `4,340.02 EUR`); November (`2,160.40`) and December (`1,071.67`) match to the cent.
+
+**DST fall-back day (`2025-10-26`, `100` quarters = `25h` vs `24h` hourly panel average) check**:
+
+| Strategy | Regime | `2025-10-26` `15m` (100q) | `2025-10-26` `60m` (24h) | `2025-10-26` Δ (EUR) | 91 Non-DST Days `15m` vs `60m` | 91d Uplift (%) | 92d Uplift (%) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `perfect_foresight` | `realistic` | 38.79 | 24.21 | +14.59 | 9,583.74 vs 7,640.45 | **+25.43%** | +25.54% |
+| `perfect_foresight` | `ideal` | 88.68 | 70.26 | +18.42 | 15,431.87 vs 12,976.70 | **+18.92%** | +18.96% |
+| `d1_persistence` | `realistic` | 20.00 | 22.67 | -2.67 | 4,661.07 vs 3,724.16 | **+25.16%** | +24.93% |
+| `d1_persistence` | `ideal` | 60.77 | 68.10 | -7.33 | 10,499.46 vs 9,429.42 | **+11.35%** | +11.19% |
+
+The extra fall-back hour shifts Q4 uplift by only `±0.04` to `±0.23 pp` (exact rows saved in `kpis_summary.json["q4_15m_uplift"]`); H4a passes comfortably on the 91 strictly 24-hour days alone.
 
 ## 5. 2024 → 2025 German Structural Market Shift & EEG §51 Audit
 
@@ -92,6 +103,8 @@ Exact EEG §51 counts (`457/57/56` for 2024 and `576/79/78` for 2025) match [`ph
 
 `ens_ewa` triggered **`0` failure flags** across all `21` slices (`< 65%` capture or `< rule_quantile`); `naive` failed in `Jan`, `Feb`, `Nov`, and `Dec` (dropping to `9.42%` in Dec, below `rule_quantile`), while `lear_short` failed in `Nov` (`51.60%`) and `Dec` (`48.40%`), and `lear_vanilla` dipped below `65%` in `Dec` (`54.80%`).
 
+*Regime label note*: `Winter Dunkelflaute Spike` is a physical renewable-drought + high-residual-load proxy (`residual_load_mw_mean >= P75` and `wind_total_mw_mean <= P40`, disjoint from `PV Deep Negative`) — it is **not** hard-gated by calendar winter (`Dec/Jan/Feb`), so late-autumn cold/calm spikes such as `2025-11-26` appear under `Autumn` + `Winter Dunkelflaute Spike`.
+
 ### 6.3 Trader Post-Mortem Extremes (`data/processed/trader_postmortems_de.json`)
 
 - **Top 3 best days (`ens_ewa` net cash, `realistic`)**: `2025-01-20` (`+1,013.69 EUR`, Winter *Dunkelflaute* Spike, `469.0 EUR/MWh` spread), `2025-09-08` (`+697.38 EUR`, `100.0%` of matched PF), `2025-07-01` (`+674.96 EUR`, `433.7 EUR/MWh` spread).
@@ -113,13 +126,13 @@ Exact EEG §51 counts (`457/57/56` for 2024 and `576/79/78` for 2025) match [`ph
 | `daily_dispatch_2025_de.parquet` | 569,345 |
 | `prices_15m_q4_2025_de.parquet` *(Task 2)* | 188,658 |
 | `ewa_weights_de.parquet` *(Task 3)* | 36,241 |
-| `q4_15m_uplift_de.parquet` | 32,343 |
+| `q4_15m_uplift_de.parquet` | 32,394 |
 | `annual_performance_de.parquet` | 18,660 |
 | `failure_matrix_de.parquet` | 15,939 |
 | `de_2024_vs_2025.parquet` | 15,712 |
-| `kpis_summary.json` *(fixed-point exact)* | 12,319 |
+| `kpis_summary.json` *(fixed-point exact)* | 14,592 |
 | `cycling_frontier_de.parquet` | 10,888 |
 | `trader_postmortems_de.json` | 10,389 |
 | `hypotheses_verdicts.parquet` | 7,260 |
 | `dm_matrix_de.parquet` *(Task 3)* | 4,895 |
-| **Total `data/processed/`** | **4,938,883 (4.710 MB < 10 MB)** |
+| **Total `data/processed/`** | **4,941,207 (4.712 MB < 10 MB)** |

@@ -341,7 +341,8 @@ def _compute_q4_15m_uplift(
                 soc_60 = float(r60.soc_profile[-1])
 
                 uplift_eur = st15["net_profit_eur"] - st60["net_profit_eur"]
-                uplift_pct = 100.0 * uplift_eur / st60["net_profit_eur"] if abs(st60["net_profit_eur"]) > 1e-6 else 0.0
+                r60_nonpos = bool(st60["net_profit_eur"] <= 1e-6)
+                uplift_pct = 0.0 if r60_nonpos else 100.0 * uplift_eur / st60["net_profit_eur"]
                 daily_rows.append(
                     {
                         "period": d_str,
@@ -353,6 +354,7 @@ def _compute_q4_15m_uplift(
                         "rev_60m_eur_mw": st60["net_profit_eur"],
                         "uplift_eur_mw": uplift_eur,
                         "uplift_pct": uplift_pct,
+                        "rev_60m_nonpositive": r60_nonpos,
                         "gross_15m_eur_mw": st15["gross_da_eur"],
                         "gross_60m_eur_mw": st60["gross_da_eur"],
                         "wear_15m_eur_mw": st15["wear_cost_eur"],
@@ -371,7 +373,8 @@ def _compute_q4_15m_uplift(
         r15 = float(frame["rev_15m_eur_mw"].sum())
         r60 = float(frame["rev_60m_eur_mw"].sum())
         up = r15 - r60
-        pct = 100.0 * up / r60 if abs(r60) > 1e-6 else 0.0
+        r60_nonpos = bool(r60 <= 1e-6)
+        pct = 0.0 if r60_nonpos else 100.0 * up / r60
         return {
             "period": period,
             "month": period if gran == "monthly" else "Q4_2025",
@@ -382,6 +385,7 @@ def _compute_q4_15m_uplift(
             "rev_60m_eur_mw": r60,
             "uplift_eur_mw": up,
             "uplift_pct": pct,
+            "rev_60m_nonpositive": r60_nonpos,
             "gross_15m_eur_mw": float(frame["gross_15m_eur_mw"].sum()),
             "gross_60m_eur_mw": float(frame["gross_60m_eur_mw"].sum()),
             "wear_15m_eur_mw": float(frame["wear_15m_eur_mw"].sum()),
@@ -730,7 +734,10 @@ def _evaluate_hypotheses(
 def _write_kpis_fixed_point(proc_dir: Path, payload: dict[str, Any], max_iters: int = 8) -> dict[str, Any]:
     """Converge ``kpis_summary.json`` so total bytes match ``st_size`` sum to the exact byte."""
     kpis_path = proc_dir / "kpis_summary.json"
-    other_files = sorted(p for p in proc_dir.iterdir() if p.is_file() and p.name != "kpis_summary.json")
+    other_files = sorted(
+        p for p in proc_dir.iterdir()
+        if p.is_file() and p.name != "kpis_summary.json" and not p.name.endswith(".tmp")
+    )
     other_bytes = {p.name: int(p.stat().st_size) for p in other_files}
     other_sum = sum(other_bytes.values())
 
@@ -744,7 +751,9 @@ def _write_kpis_fixed_point(proc_dir: Path, payload: dict[str, Any], max_iters: 
         _atomic_write_json(payload, kpis_path)
         actual_self = int(kpis_path.stat().st_size)
         if actual_self == self_est:
-            actual_total = sum(p.stat().st_size for p in proc_dir.iterdir() if p.is_file())
+            actual_total = sum(
+                p.stat().st_size for p in proc_dir.iterdir() if p.is_file() and not p.name.endswith(".tmp")
+            )
             if actual_total != payload["storage_budget"]["data_processed_total_bytes"]:
                 raise RuntimeError("Byte parity mismatch after fixed-point convergence.")
             return payload
@@ -1046,6 +1055,14 @@ def run_pipeline(
                 gross_g = float(res["gross_da_eur"].sum())
                 wear_g = float(res["wear_cost_eur"].sum())
                 efc_g = float(res["efc"].sum())
+                if int(res["dominance_violation"].sum()) > 0:
+                    raise RuntimeError(
+                        f"Cycling frontier dominance violation for {strat}/c_deg={c_deg_val}/cyc={cyc_val}"
+                    )
+                if efc_g > 365.0 * cyc_val + 1e-4:
+                    raise RuntimeError(
+                        f"Cycling frontier EFC cap exceeded for {strat}/c_deg={c_deg_val}/cyc={cyc_val}: {efc_g}"
+                    )
                 if strat == "perfect_foresight":
                     pf_net_grid = net_g
                 cache_grid.append(
@@ -1107,13 +1124,18 @@ def run_pipeline(
     for (reg_name, hm), grp in annual_df.groupby(["regime", "horizon_mode"], sort=False):
         pf_val = float(grp.loc[grp["strategy"] == "perfect_foresight", "net_revenue_eur_mw_yr"].iloc[0])
         max_non_pf = float(grp.loc[grp["strategy"] != "perfect_foresight", "net_revenue_eur_mw_yr"].max())
+        at_or_below = bool(max_non_pf <= pf_val + 1e-4)
+        if not at_or_below:
+            raise RuntimeError(
+                f"Annual non-PF exceeded PF for {reg_name}/{hm}: {max_non_pf:.2f} > {pf_val:.2f}"
+            )
         annual_pf_checks.append(
             {
                 "regime": str(reg_name),
                 "horizon_mode": str(hm),
                 "pf_net_eur_mw_yr": round(pf_val, 2),
                 "best_non_pf_net_eur_mw_yr": round(max_non_pf, 2),
-                "strictly_below_pf": bool(max_non_pf <= pf_val + 1e-4),
+                "at_or_below_pf": at_or_below,
             }
         )
 
@@ -1132,6 +1154,38 @@ def run_pipeline(
     roll_r = annual_df.loc[(annual_df["regime"] == "realistic") & (annual_df["horizon_mode"] == "rolling")].set_index("strategy")
     roll_i = annual_df.loc[(annual_df["regime"] == "ideal") & (annual_df["horizon_mode"] == "rolling")].set_index("strategy")
     q_sum = q4_uplift_df.loc[q4_uplift_df["granularity"] == "quarterly_summary"]
+    q_daily = q4_uplift_df.loc[q4_uplift_df["granularity"] == "daily"]
+    q_non_dst: list[dict[str, Any]] = []
+    q_dst_rows: list[dict[str, Any]] = []
+    for (strat_q, reg_q), grp_q in q_daily.groupby(["strategy", "regime"], sort=False):
+        nd_q = grp_q.loc[grp_q["period"] != "2025-10-26"]
+        r15_nd = float(nd_q["rev_15m_eur_mw"].sum())
+        r60_nd = float(nd_q["rev_60m_eur_mw"].sum())
+        up_nd = r15_nd - r60_nd
+        q_non_dst.append(
+            {
+                "strategy": str(strat_q),
+                "regime": str(reg_q),
+                "days": int(len(nd_q)),
+                "rev_15m_eur_mw": round(r15_nd, 2),
+                "rev_60m_eur_mw": round(r60_nd, 2),
+                "uplift_eur_mw": round(up_nd, 2),
+                "uplift_pct": round(0.0 if r60_nd <= 1e-6 else 100.0 * up_nd / r60_nd, 2),
+            }
+        )
+        dst_r = grp_q.loc[grp_q["period"] == "2025-10-26"].iloc[0]
+        q_dst_rows.append(
+            {
+                "strategy": str(strat_q),
+                "regime": str(reg_q),
+                "date": "2025-10-26",
+                "steps_15m": int(dst_r["steps_15m"]),
+                "steps_60m": int(dst_r["steps_60m"]),
+                "rev_15m_eur_mw": round(float(dst_r["rev_15m_eur_mw"]), 2),
+                "rev_60m_eur_mw": round(float(dst_r["rev_60m_eur_mw"]), 2),
+                "uplift_eur_mw": round(float(dst_r["uplift_eur_mw"]), 2),
+            }
+        )
     ann_24_25 = de_24_25_df.loc[de_24_25_df["period"] == "Annual"].set_index("year")
 
     kpis_payload: dict[str, Any] = {
@@ -1180,6 +1234,11 @@ def run_pipeline(
         },
         "h1_h4_verdicts": verdicts_df.to_dict(orient="records"),
         "q4_15m_summary": q_sum.to_dict(orient="records"),
+        "q4_15m_uplift": {
+            "non_dst_91d_summary": q_non_dst,
+            "dst_2025_10_26_rows": q_dst_rows,
+            "daily_rev_60m_nonpositive_count": int(q_daily["rev_60m_nonpositive"].sum()),
+        },
         "de_2024_vs_2025_summary": {
             "2024": ann_24_25.loc[2024].to_dict(),
             "2025": ann_24_25.loc[2025].to_dict(),

@@ -239,27 +239,19 @@ def test_stochastic_cvar_matches_deterministic_on_identical_scenarios() -> None:
 
 
 def test_stochastic_cvar_cuts_cycling_on_noisy_thin_spread() -> None:
-    # Mean spread = 60 -> 100 EUR/MWh barely beats RTE=0.85 + c_deg=20 friction (100*0.85 - 60 - 17 = +8 EUR/MWh)
-    # Four worst scenarios invert sharply, making CVaR80 strongly discourage cycling.
+    # Base 80 EUR/MWh with 16 favorable scenarios (45 -> 125) and 4 inverted adverse tail scenarios (80 -> 20).
+    # Mean scenario: hour 2 = (16*45 + 4*80)/20 = 52.0; hour 18 = (16*125 + 4*20)/20 = 104.0.
+    # Deterministic profit per 1 MW charge = 104*0.85 - 52 - 20*0.85 = +19.4 EUR -> det cycles!
+    # Tail 4 scenarios profit per 1 MW charge = 20*0.85 - 80 - 20*0.85 = -80.0 EUR.
+    # CVaR80 objective per 1 MW charge = 19.4 + 0.50 * (-80.0) = -20.6 < 0 -> stoch holds idle!
     base = np.full(24, 80.0, dtype=np.float64)
     scenarios = np.tile(base, (20, 1))
-    # 16 mildly favorable scenarios: charge hour 2 @ 55, discharge hour 18 @ 105 -> E_spread=+50
-    for s in range(16):
-        scenarios[s, 2] = 55.0
-        scenarios[s, 18] = 105.0
-    # 4 adverse inverted tail scenarios: hour 2 @ 80, hour 18 @ 20 (strong downside)
-    for s in range(16, 20):
-        scenarios[s, 2] = 80.0
-        scenarios[s, 18] = 20.0
-
-    # Mean scenario: hour 2 = 60.0, hour 18 = 88.0 -> profit = 88*0.85 - 60 - 20*0.85 = -2.2? Make favorable bigger!
     for s in range(16):
         scenarios[s, 2] = 45.0
         scenarios[s, 18] = 125.0
-    # Check mean: hour 2 = (16*45 + 4*80)/20 = 52.0; hour 18 = (16*125 + 4*20)/20 = 104.0
-    # Deterministic profit per 1 MW charge = 104*0.85 - 52 - 17 = +19.4 EUR -> det cycles!
-    # Tail 4 scenarios profit per 1 MW charge = 20*0.85 - 80 - 17 = -80.0 EUR
-    # CVaR obj per 1 MW charge = 19.4 + 0.50 * (-80.0) = -20.6 < 0 -> stoch holds idle!
+    for s in range(16, 20):
+        scenarios[s, 2] = 80.0
+        scenarios[s, 18] = 20.0
     mean_forecast = scenarios.mean(axis=0)
 
     det = DeterministicBESSSolver(power_mw=1.0, energy_mwh=2.0, n_steps=24, dt_hours=1.0)
