@@ -37,6 +37,7 @@ pm = load_trader_postmortems()
 daily_df = load_parquet("daily_dispatch_2025_de.parquet")
 hourly_df = load_parquet("hourly_dispatch_2025_de.parquet")
 panel_df = load_parquet("panel_de.parquet")
+ewa_df = load_parquet("ewa_weights_de.parquet")
 
 render_header(
     title="Trader's Post-Mortem Notes (2025 Extreme Sessions)",
@@ -238,7 +239,13 @@ def _render_entry_card(entry: dict[str, object], is_best: bool) -> None:
             f"{safe_text(sto_tv_txt)}</div>"
         )
     if conf < 40.0:
-        expert_std_txt = f"{float(entry['expert_std_mean_eur_mwh']):.1f}"
+        ewa_rows = ewa_df[ewa_df["date"] == str(entry["date"])]
+        exp_std_raw = (
+            float(ewa_rows.iloc[0]["expert_std_mean_eur_mwh"])
+            if not ewa_rows.empty
+            else float(entry["expert_std_mean_eur_mwh"])
+        )
+        expert_std_txt = f"{exp_std_raw:.1f}"
         extra_notes.append(
             f'<div style="margin-top:0.45rem;padding:0.4rem 0.6rem;background:#FEF3C7;'
             f'border-left:3px solid {ORANGE};border-radius:0 4px 4px 0;font-size:0.79rem;color:#1F2937;">'

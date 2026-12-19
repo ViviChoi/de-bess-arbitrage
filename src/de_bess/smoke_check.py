@@ -293,7 +293,10 @@ def run_entsoe_probe(cfg: dict[str, Any]) -> dict[str, Any]:
     timeout_s = int(cfg["data"]["http_timeout_seconds"])
     probe_cfg = cfg["data"]["probe_dates"]
 
-    client = EntsoePandasClient(api_key=token, timeout=timeout_s)
+    try:
+        client = EntsoePandasClient(api_key=token, timeout=timeout_s)
+    except Exception as exc:
+        raise RuntimeError(_redact_secret(str(exc), token)) from None
 
     def _query_window(start_str: str, end_str: str) -> dict[str, Any]:
         start = pd.Timestamp(start_str, tz=tz)

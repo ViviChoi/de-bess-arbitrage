@@ -43,7 +43,7 @@ A core economic finding of 2025 `DE_LU` out-of-sample testing is that **point fo
 | Daily `CVaR80` worst-20% mean (EUR/MW/day) | -41.45 | **-39.51** | **+1.94 EUR/day** |
 | Negative-profit days | 46 | **44** | -2 days |
 
-On `2025-12-03` (the #1 largest `ens_ewa` matched-SOC shortfall day), `stochastic_ewa` earned `319.29 EUR` vs `232.21 EUR` (`+87.08 EUR`), and across `92` `PV Deep Negative` days it edged `ens_ewa` (`98.68%` vs `98.38%`). Thus, under a frozen `beta = 0.50` risk aversion weight, CVaR80 acted as expected: sacrificing `-0.88%` mean revenue (`501 EUR/MW/yr`) to shave `12.70 EUR/day` off `CVaR95` tail losses and raise profit per cycle across **every** `(c_deg, max_daily_cycles)` cell in the cycling frontier.
+On `2025-12-03` (the #1 largest `ens_ewa` matched-SOC shortfall day), `stochastic_ewa` earned `319.29 EUR` vs `232.21 EUR` (`+87.08 EUR` cash net; total value incl. terminal SOC delta `-5.89 EUR`: `226.32` vs `232.21 EUR`), and across `92` `PV Deep Negative` days it edged `ens_ewa` (`98.68%` vs `98.38%`). Thus, under a frozen `beta = 0.50` risk aversion weight, CVaR80 acted as expected: sacrificing `-0.88%` mean revenue (`501 EUR/MW/yr`) to shave `12.70 EUR/day` off `CVaR95` tail losses and raise profit per cycle across **every** `(c_deg, max_daily_cycles)` cell in the cycling frontier.
 
 ## 4. Q4 2025 Native 15-Minute vs 60-Minute SDAC MTU Uplift (`92` Days, `8,836` Quarters)
 
@@ -101,14 +101,14 @@ Exact EEG §51 counts (`457/57/56` for 2024 and `576/79/78` for 2025) match [`ph
 | `Normal Low-Vol` (`206`d) | **94.63%** | 92.42% | 91.23% | 90.42% | 91.22% | 69.65% | 29.91% |
 | `Winter Dunkelflaute Spike` (`67`d) | 88.19% | 88.07% | **91.92%** | 90.06% | 89.01% | 81.76% | 28.19% |
 
-`ens_ewa` triggered **`0` failure flags** across all `21` slices (`< 65%` capture or `< rule_quantile`); `naive` failed in `Jan`, `Feb`, `Nov`, and `Dec` (dropping to `9.42%` in Dec, below `rule_quantile`), while `lear_short` failed in `Nov` (`51.60%`) and `Dec` (`48.40%`), and `lear_vanilla` dipped below `65%` in `Dec` (`54.80%`).
+`ens_ewa` triggered **`0` failure flags** across all `21` slices (`< 65%` capture or `< rule_quantile`); `naive` failed in `Jan`, `Feb`, `Nov`, and `Dec` (plus `Winter` seasonal `46.93%` = `5/21` slices; dropping to `9.42%` in Dec, below `rule_quantile`), while `lear_short` failed in `Nov` (`51.60%`) and `Dec` (`48.40%`), and `lear_vanilla` dipped below `65%` in `Dec` (`54.80%`, exact `587.23 / 1,071.67`).
 
 *Regime label note*: `Winter Dunkelflaute Spike` is a physical renewable-drought + high-residual-load proxy (`residual_load_mw_mean >= P75` and `wind_total_mw_mean <= P40`, disjoint from `PV Deep Negative`) — it is **not** hard-gated by calendar winter (`Dec/Jan/Feb`), so late-autumn cold/calm spikes such as `2025-11-26` appear under `Autumn` + `Winter Dunkelflaute Spike`.
 
 ### 6.3 Trader Post-Mortem Extremes (`data/processed/trader_postmortems_de.json`)
 
 - **Top 3 best days (`ens_ewa` net cash, `realistic`)**: `2025-01-20` (`+1,013.69 EUR`, Winter *Dunkelflaute* Spike, `469.0 EUR/MWh` spread), `2025-09-08` (`+697.38 EUR`, `100.0%` of matched PF), `2025-07-01` (`+674.96 EUR`, `433.7 EUR/MWh` spread).
-- **Top 3 worst/shortfall days (total value gap incl. terminal SOC delta vs matched PF)**: `2025-12-03` (gap `95.83 EUR`, where CVaR80 beat deterministic by `+87.08 EUR`), `2025-11-26` (gap `78.48 EUR`, year-low causal Confidence Score **`31.31/100`** flagged extreme disagreement `expert_std = 55.85 EUR/MWh`), `2025-09-19` (gap `75.11 EUR`).
+- **Top 3 worst/shortfall days (total value gap incl. terminal SOC delta vs matched PF)**: `2025-12-03` (gap `95.83 EUR`, where CVaR80 beat deterministic by `+87.08 EUR` cash net: `319.29` vs `232.21 EUR`, or `-5.89 EUR` total value incl. terminal SOC delta: `226.32` vs `232.21 EUR`), `2025-11-26` (gap `78.48 EUR`, year-low causal Confidence Score **`31.31/100`** flagged extreme disagreement `expert_std = 55.85 EUR/MWh`), `2025-09-19` (gap `75.11 EUR`).
 
 ## 7. Material Limitations & Deferred Task 3 Observation
 

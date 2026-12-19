@@ -119,6 +119,7 @@ def write_parquet_atomic(
         with tempfile.NamedTemporaryFile(dir=target.parent, delete=False, suffix=".part") as tmp:
             tmp_path = Path(tmp.name)
         df.to_parquet(tmp_path, compression=compression, index=index)
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, target)
         tmp_path = None
     finally:
@@ -342,7 +343,10 @@ class ENTSOEIngestor:
         token = self._load_api_secret()
         with self._lock:
             if self._client is None:
-                self._client = EntsoePandasClient(api_key=token, timeout=self.timeout_s)
+                try:
+                    self._client = EntsoePandasClient(api_key=token, timeout=self.timeout_s)
+                except Exception as exc:
+                    raise RuntimeError(_redact_secret(str(exc), token)) from None
             return self._client
 
     def _get_worker_client(self) -> Any:
@@ -354,7 +358,10 @@ class ENTSOEIngestor:
                 worker_client = self._client_factory()
             else:
                 token = self._load_api_secret()
-                worker_client = EntsoePandasClient(api_key=token, timeout=self.timeout_s)
+                try:
+                    worker_client = EntsoePandasClient(api_key=token, timeout=self.timeout_s)
+                except Exception as exc:
+                    raise RuntimeError(_redact_secret(str(exc), token)) from None
             self._thread_local.client = worker_client
         return worker_client
 

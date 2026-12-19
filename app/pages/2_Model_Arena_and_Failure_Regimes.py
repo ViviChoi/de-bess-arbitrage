@@ -105,6 +105,7 @@ mae_cmp_word = "worse than" if (lgbm_mae > van_mae and lgbm_mae > long_mae) else
 sp_cmp_word = "beats both linear models on" if (lgbm_sp < van_sp and lgbm_sp < long_sp) else "posts"
 rev_cmp_word = "ahead of both linear models" if (lgbm_rev > van_rev and lgbm_rev > long_rev) else "vs linear models"
 
+n_non_oracle = int((ann_r["strategy"] != "perfect_foresight").sum())
 render_info_card(
     title="Why Lower Point MAE Does Not Guarantee Higher BESS Revenue",
     body_lines=[
@@ -112,7 +113,7 @@ render_info_card(
             f"In the {regime} regime, lgbm ranks #{int(lgbm_row['mae_rank'])}/7 on hourly MAE "
             f"({lgbm_mae:.2f} EUR/MWh) — {mae_cmp_word} lear_vanilla ({van_mae:.2f}) and lear_long ({long_mae:.2f}) "
             f"— yet {sp_cmp_word} daily Spread MAE ({lgbm_sp:.2f} vs {van_sp:.2f} / {long_sp:.2f} EUR/MWh) "
-            f"and achieves #{int(lgbm_row['rev_rank_all'])} non-oracle net revenue "
+            f"and achieves #{int(lgbm_row['rev_rank_all'])}/{n_non_oracle} non-oracle net revenue "
             f"({lgbm_rev:,.0f} EUR/MW/yr, {float(lgbm_row['capture_rate_vs_pf']) * 100:.2f}% capture, "
             f"{rev_cmp_word}: {van_rev:,.0f} / {long_rev:,.0f} EUR/MW/yr)."
         ),

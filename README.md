@@ -1,6 +1,6 @@
 # Germany (`DE-LU`) Day-Ahead BESS Arbitrage: Forecasting Arena & Stochastic CVaR80 MILP Workbench
 
-![Status: Local-Only Pending Release](https://img.shields.io/badge/release-Local--Only%20Pending%20Release-amber)
+![Status: Local-Only Pending Release](https://img.shields.io/badge/release-Local--Only%20Pending%20Release-D97706)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Python: 3.11](https://img.shields.io/badge/python-3.11-3776AB)
 ![Market: DE-LU 2023-2025](https://img.shields.io/badge/ENTSO--E-DE--LU%202023--2025-0F4C81)
@@ -134,10 +134,10 @@ z_{t,j} = \operatorname{arsinh}\!\left(\frac{x_{t,j} - \operatorname{med}_j}{s_j
 s_j = \begin{cases} c \cdot \operatorname{median}\!\left(|x_{\cdot,j} - \operatorname{med}_j|\right), & \text{if } > \varepsilon \\ \operatorname{std}(x_{\cdot,j}), & \text{elif } > \varepsilon \\ 1, & \text{otherwise} \end{cases}
 $$
 
-Each hour solves a sparse linear regression over 24h price lags (`d-1, d-2, d-3, d-7`), 24h exogenous DA forecasts (`d-1, d-7, d`), and 7 unscaled weekday indicators via `LassoLarsIC(criterion="aic")` when `n > p + 1` (`lear_long`, `lear_vanilla`), or leak-free causal `TimeSeriesSplit` `lasso_path` CV when `p ≥ n` (`lear_short`, `84d`):
+Each hour solves a sparse linear regression over 24h price lags (`d-1, d-2, d-3, d-7`), 24h exogenous DA forecasts (`d-1, d-7, d`), and 7 unscaled weekday indicators via `LassoLarsIC(criterion="aic")` when `n > p_{\text{active}} + 1` (`lear_long`, `lear_vanilla`), or leak-free causal `TimeSeriesSplit` `lasso_path` CV when `p_{\text{active}} + 1 ≥ n` (`lear_short`, `84d`):
 
 $$
-\hat{\beta}_h = \arg\min_{\beta_h}\; \frac{1}{2n}\left\|\tilde{y}_h - Z_{\text{active}}\beta_h\right\|_2^2 + \alpha_h \|\beta_h\|_1, \qquad
+\hat{\beta}_{0,h},\,\hat{\beta}_h = \arg\min_{\beta_{0,h},\,\beta_h}\; \frac{1}{2n}\left\|\tilde{y}_h - \beta_{0,h}\mathbf{1} - Z_{\text{active}}\beta_h\right\|_2^2 + \alpha_h \|\beta_h\|_1, \qquad
 \hat{y}_{d,h} = s_{y,h}\,\sinh\!\left(\operatorname{clip}(\hat{\tilde{y}}_{d,h}, -20, 20)\right) + \operatorname{med}_{y,h}
 $$
 
@@ -214,7 +214,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 **Option B — Reproduce Full Offline Pipeline & Test Suite (Requires Free ENTSO-E Web API Token)**
 
 ```bash
-make install && cp .env.example .env   # edit .env to add ENTSOE_API_KEY
+uv venv --python 3.11 .venv && make install && cp .env.example .env   # edit .env to add ENTSOE_API_KEY
 make all && make test
 ```
 
@@ -232,7 +232,7 @@ make all && make test
 │   └── pages/                          # Daily Inspector, Model Arena, DE Dynamics, Post-Mortems
 ├── config/benchmarks_de.yaml           # Indicative German multi-market context
 ├── config.yaml                         # Single source of truth + frozen OOS lock SHA-256
-├── data/processed/                     # 15 zstd Parquets + JSONs (4.712 MB, 0 NaNs)
+├── data/processed/                     # 13 zstd Parquets + 2 JSONs (15 files, 4.712 MB, 0 NaNs)
 ├── docs/
 │   ├── DEVIATIONS.md                   # ADR-001 through ADR-008
 │   ├── OOS_LOCK.md                     # Frozen 2024 calibration grids (zero 2025 leakage)

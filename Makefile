@@ -6,6 +6,7 @@ UV ?= uv
 .PHONY: install check-app-env smoke probe test all app
 
 install:
+	test -x "$(PYTHON)" || "$(UV)" venv --python 3.11 .venv
 	"$(UV)" pip install --python "$(PYTHON)" -r requirements.txt -r requirements-pipeline.txt
 	"$(UV)" pip install --python "$(PYTHON)" --no-deps -e .
 

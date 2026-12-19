@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -36,10 +37,20 @@ _EWA_ETA_GRID: tuple[float, ...] = (0.05, 0.1, 0.2, 0.5, 1.0, 2.0)
 
 
 def _atomic_write_parquet(df: pd.DataFrame, path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlink target: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_suffix(path.suffix + ".tmp")
-    df.to_parquet(tmp_path, index=False, compression="zstd")
-    os.replace(tmp_path, path)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, suffix=".part") as tmp:
+            tmp_path = Path(tmp.name)
+        df.to_parquet(tmp_path, index=False, compression="zstd")
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink()
 
 
 def _seasonal_mae(df: pd.DataFrame, model_col: str) -> dict[str, float]:

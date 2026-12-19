@@ -27,13 +27,13 @@
 
 ## 3. Physical Ablation & Model Diversity Findings
 
-1. **`lear_vanilla` vs `lear_long` (merged vs split renewables in linear Lasso)**: Adding 72 split exogenous columns (`247 → 319`) did **not** lower 2025 hourly MAE (`12.2418` vs `12.4816 EUR/MWh`, one-sided `norm=1` DM `p = 0.0260` favoring `lear_vanilla`; `norm=2` `p = 0.4439`, non-significant) or Spread MAE (`29.9894` vs `30.8739`). This sets up an unvarnished test of **H1** in Task 4: whether split fundamentals still improve economic BESS capture rate despite slightly worse point MAE.
+1. **`lear_vanilla` vs `lear_long` (merged vs split renewables in linear Lasso)**: Adding 72 split exogenous columns (`247 → 319`) did **not** lower 2025 hourly MAE (`12.2418` vs `12.4816 EUR/MWh`, one-sided `norm=1` DM `p = 0.0260` favoring `lear_vanilla`; `norm=2` `p = 0.4439`, non-significant; note unadjusted `ddof=0` daily loss variance lacks Newey-West/HAC serial-correlation adjustment on this borderline `norm=1` pair) or Spread MAE (`29.9894` vs `30.8739`). This sets up an unvarnished test of **H1** in Task 4: whether split fundamentals still improve economic BESS capture rate despite slightly worse point MAE.
 2. **Complementary Linear vs Tree Bias (`lgbm` vs `lear_long`)**: `lgbm` lagged `lear_long` on hourly MAE (`13.2450` vs `12.4816`, `norm=1` DM `p = 0.9637`), yet beat **all three** individual linear models on daily **Spread MAE** (`28.0551` vs `29.9894` `lear_vanilla`, `30.8739` `lear_long`, `32.4026` `lear_short`).
 3. **Ensemble Dominance (`ens_equal` vs `ens_ewa`)**: Combining the three heterogeneous experts `[lear_short, lear_long, lgbm]` cut MAE by `0.72`–`0.82 EUR/MWh` below the best single model (`lear_vanilla`). Online EWA beat equal-weight significantly under both `norm=1` (`DM = 2.9187`, `p = 0.0018`) and `norm=2` (`p = 0.0140`), while `ens_equal` edged `ens_ewa` on Spread MAE (`28.00` vs `28.19`).
 
 ## 4. Multivariate Diebold-Mariano One-Sided p-Values (2025)
 
-*Convention: `H1` = **column** model is significantly more accurate than **row** model (daily multivariate loss differential across 24h, `N = 365` days).*
+*Convention: `H1` = **column** model is significantly more accurate than **row** model (daily multivariate loss differential across 24h, `N = 365` days; follows Lago et al. 2021 unadjusted `ddof=0` daily variance — strongly separated pairs are robust, while borderline pairs such as `lear_vanilla` vs `lear_long` `norm=1` `p = 0.0260` would benefit from a Newey-West/HAC check).*
 
 ### `norm=1` (Daily MAE Differential)
 

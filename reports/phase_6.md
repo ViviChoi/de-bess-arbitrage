@@ -19,7 +19,7 @@
   - **Denominator precision note caught during audit**: Daily `CVaR95` (`realistic`, `rolling`) equals `-142.34` vs `-129.64 EUR/MW/day` (`+12.70`) over the worst `18` days (`floor(0.05 × 365) = 18`, matching `phase_4.md`), and `-138.48` vs `-125.84 EUR/MW/day` (`+12.64`) over the inclusive `<= P05` `19`-day tail (`0.05` quantile). Both denominators are recorded explicitly in `docs/PROJECT_DIGEST.json`.
   - **`lgbm` ranking precision note**: Across `7` forecasting models, `lgbm` ranks `#5/7` on hourly MAE (`13.2450 EUR/MWh`) and `#2/7` on daily Spread MAE (`28.0551`); across `8` non-oracle deterministic dispatch strategies, `#3/8` (`55,650.31 EUR/MW/yr`, `93.12%` capture; `#1/5` single models, `#4/9` non-oracle including `stochastic_ewa`).
   - **`2025-12-03` CVaR80 reconciliation**: `stochastic_ewa` vs `ens_ewa` net cash `+87.08 EUR/MW` (`319.29` vs `232.21`); total value incl. terminal SOC delta `-5.89 EUR/MW` (`226.32` vs `232.21`).
-  - **Automated line-anchor check**: All `14` `equation_anchors` verified in-bounds with expected symbol/code matches against live `src/de_bess/` source files.
+  - **Automated line-anchor check**: All `14` `equation_anchors` verified in-bounds with expected symbol/code matches against live `src/de_bess/` source files (updated `q4_15m_uplift_and_nonpos_guard` to `pipeline.py:262-428` and refreshed screenshot byte sizes: `model_arena.png` `638,237 B` `1440×3267`, `trader_notes.png` `1,027,791 B` `1440×4035` in Final Fix Wave).
 
 ## 3. Isolated 5-Package Clean-Venv Deployment Check
 

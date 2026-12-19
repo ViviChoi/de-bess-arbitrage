@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -73,18 +74,38 @@ _MONTH_LABELS = {
 
 
 def _atomic_write_parquet(df: pd.DataFrame, path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlink target: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    df.to_parquet(tmp, index=False, compression="zstd")
-    os.replace(tmp, path)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, suffix=".part") as tmp:
+            tmp_path = Path(tmp.name)
+        df.to_parquet(tmp_path, index=False, compression="zstd")
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink()
 
 
 def _atomic_write_json(payload: dict[str, Any], path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlink target: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    text = json.dumps(payload, indent=2, sort_keys=False, allow_nan=False) + "\n"
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, suffix=".part") as tmp:
+            tmp_path = Path(tmp.name)
+        text = json.dumps(payload, indent=2, sort_keys=False, allow_nan=False) + "\n"
+        tmp_path.write_text(text, encoding="utf-8")
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink()
 
 
 def _build_causal_lookbacks(
@@ -528,7 +549,7 @@ def _build_trader_postmortems(
                 f"(spread {spread:,.1f} EUR/MWh, {neg_h} negative hours). Fundamentals averaged solar {solar:,.0f} MW, "
                 f"wind {wind:,.0f} MW, load {load:,.0f} MW (residual {res_load:,.0f} MW). "
                 f"Causal uncertainty flagged P90-P10 width {p_band:,.1f} EUR/MWh and expert disagreement std "
-                f"{exp_std:,.1f} EUR/MWh (confidence {conf:.1f}/100); CVaR80 stochastic_ewa delivered {net_s:,.0f} EUR "
+                f"{round(exp_std, 2):,.2f} EUR/MWh (confidence {conf:.1f}/100); CVaR80 stochastic_ewa delivered {net_s:,.0f} EUR "
                 f"cash at {efc_s:.2f} EFC."
             )
             headline = f"Shortfall {gap:,.0f} EUR/MW vs matched PF ({regime_lbl})"
@@ -736,7 +757,7 @@ def _write_kpis_fixed_point(proc_dir: Path, payload: dict[str, Any], max_iters: 
     kpis_path = proc_dir / "kpis_summary.json"
     other_files = sorted(
         p for p in proc_dir.iterdir()
-        if p.is_file() and p.name != "kpis_summary.json" and not p.name.endswith(".tmp")
+        if p.is_file() and p.name != "kpis_summary.json" and not p.name.endswith((".tmp", ".part"))
     )
     other_bytes = {p.name: int(p.stat().st_size) for p in other_files}
     other_sum = sum(other_bytes.values())
@@ -752,7 +773,7 @@ def _write_kpis_fixed_point(proc_dir: Path, payload: dict[str, Any], max_iters: 
         actual_self = int(kpis_path.stat().st_size)
         if actual_self == self_est:
             actual_total = sum(
-                p.stat().st_size for p in proc_dir.iterdir() if p.is_file() and not p.name.endswith(".tmp")
+                p.stat().st_size for p in proc_dir.iterdir() if p.is_file() and not p.name.endswith((".tmp", ".part"))
             )
             if actual_total != payload["storage_budget"]["data_processed_total_bytes"]:
                 raise RuntimeError("Byte parity mismatch after fixed-point convergence.")

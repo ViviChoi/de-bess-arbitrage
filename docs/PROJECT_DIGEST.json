@@ -1781,7 +1781,7 @@
       "description": "Negative-price hours and consecutive >= 4h / 3h / 2h / 1h block audit (EEG §51)"
     },
     "q4_15m_uplift_and_nonpos_guard": {
-      "location": "src/de_bess/pipeline.py:241-407",
+      "location": "src/de_bess/pipeline.py:262-428",
       "description": "Q4 2025 15m vs 60m comparison (incl. 100-quarter DST day) and non-positive denominator guard"
     },
     "oos_lock_sha256_guard": {
@@ -1982,14 +1982,14 @@
         "height_px": 2463
       },
       "model_arena.png": {
-        "bytes": 639303,
+        "bytes": 638237,
         "width_px": 1440,
-        "height_px": 3271
+        "height_px": 3267
       },
       "trader_notes.png": {
-        "bytes": 1028177,
+        "bytes": 1027791,
         "width_px": 1440,
-        "height_px": 4039
+        "height_px": 4035
       }
     },
     "dependency_isolation": {

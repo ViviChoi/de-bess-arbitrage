@@ -123,10 +123,18 @@ def test_utils_security_and_contrast_helpers() -> None:
     assert utils.safe_https_url("javascript:alert(1)") == "#"
     assert utils.contrast_text_color("#0F4C81") == "#FFFFFF"
     assert utils.contrast_text_color("#F3F4F6") == utils.TEXT_DARK
+    assert utils.contrast_text_color("#ZZZZZZ") == utils.TEXT_DARK
+    assert utils.contrast_text_color("0F4C81") == utils.TEXT_DARK
     assert utils._is_valid_hex_color("#E6F6F1") is True
     assert utils._is_valid_hex_color("#ZZZZZZ") is False
     assert utils._is_valid_hex_color("#123") is False
     assert utils.VERBATIM_FOOTER_TEXT == EXPECTED_FOOTER
+
+    from datetime import date, datetime
+
+    utils.st.session_state["_test_dt"] = datetime(2025, 1, 1)
+    assert utils.validate_session_date("_test_dt", date(2025, 1, 1), date(2025, 12, 31), date(2025, 6, 1)) == date(2025, 6, 1)
+    del utils.st.session_state["_test_dt"]
 
 
 @pytest.mark.parametrize("page_path", APP_PAGES, ids=lambda p: p.name)
@@ -211,6 +219,8 @@ def test_page3_and_page4_interactive_toggles() -> None:
     # Page 3: DM norm toggle + regime toggle
     at3 = AppTest.from_file(str(APP_DIR / "pages" / "2_Model_Arena_and_Failure_Regimes.py"), default_timeout=20).run()
     assert len(at3.exception) == 0
+    md3_real = "\n".join(m.value for m in at3.markdown)
+    assert "#4/9 non-oracle net revenue" in md3_real
     at3.radio(key="arena_dm_norm").set_value(2).run()
     assert len(at3.exception) == 0
     assert "norm = 2" in "\n".join(m.value for m in at3.markdown)
@@ -255,3 +265,5 @@ def test_page5_renders_all_6_postmortem_days_and_honest_notes() -> None:
     assert "CVaR80 Cash vs SOC Note" in md_text
     assert "Low Causal Confidence Flag" in md_text
     assert "31.3" in md_text
+    assert "55.8 EUR/MWh" in md_text
+    assert "55.9 EUR/MWh" not in md_text

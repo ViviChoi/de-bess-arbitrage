@@ -146,9 +146,9 @@ def safe_https_url(url: object) -> str:
 
 def contrast_text_color(hex_bg: str) -> str:
     """Return high-contrast WCAG text color (#FFFFFF or #1F2937) for a hex background."""
-    cleaned = hex_bg.lstrip("#")
-    if len(cleaned) != 6:
+    if not _is_valid_hex_color(hex_bg):
         return TEXT_DARK
+    cleaned = hex_bg[1:]
     r_s = int(cleaned[0:2], 16) / 255.0
     g_s = int(cleaned[2:4], 16) / 255.0
     b_s = int(cleaned[4:6], 16) / 255.0
@@ -207,7 +207,7 @@ def validate_session_date(key: str, min_date: date, max_date: date, default: dat
             cur = date.fromisoformat(cur)
         except ValueError:
             cur = default
-    if not isinstance(cur, date) or cur < min_date or cur > max_date:
+    if type(cur) is not date or cur < min_date or cur > max_date:
         cur = default
     st.session_state[key] = cur
     return cur
