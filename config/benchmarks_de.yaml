@@ -1,0 +1,45 @@
+# Indicative public order-of-magnitude context for German 2-hour front-of-meter BESS.
+# Strictly qualitative/order-of-magnitude framing — NOT audited proprietary operator P&L.
+# Do NOT treat indicative ranges as exact historical benchmark figures.
+
+unit: "EUR/MW/year"
+asset_profile: "1 MW / 2 MWh (2-hour duration) standalone grid-scale BESS, DE-LU"
+note: >
+  Public commentary from European BESS market observers (e.g., Modo Energy public research,
+  Enspired market briefs, and regelleistung.net auction structure) emphasizes that pure
+  Day-Ahead (DA) arbitrage captures only part of a German commercial battery's total revenue
+  stack. Real-world optimized portfolios co-optimize across DA, Continuous Intraday (IDC),
+  Intraday Auctions (IDA1-IDA3), and balancing reserves (FCR, aFRR capacity, aFRR energy).
+
+revenue_stack_context:
+  da_only_arbitrage:
+    label: "Pure DA arbitrage (this repo's scope)"
+    indicative_range: true
+    notes: >
+      Single-market Day-Ahead spot arbitrage modeled on ENTSO-E DE-LU prices.
+      Excludes intraday re-trading, FCR/aFRR capacity payments, aFRR energy activation,
+      network charges, and bid-ask / order-book slippage.
+  full_stack_reference:
+    label: "Multi-market German 2h BESS stack (indicative public context)"
+    indicative_range: true
+    low_eur_mw_yr: 100000
+    high_eur_mw_yr: 250000
+    notes: >
+      Broad illustrative order-of-magnitude band for actively optimized German 2h BESS
+      combining FCR/aFRR capacity, aFRR energy, DA, and IDC during recent high-volatility
+      years (order of ~100k-250k EUR/MW/year gross depending on year, pre-qualification,
+      and reserve pricing; NOT an exact single-year figure and NOT directly comparable
+      to net-of-degradation DA-only results).
+  sources:
+    - name: "ENTSO-E Transparency Platform (DE-LU)"
+      url: "https://transparency.entsoe.eu/"
+      role: "Primary DA price, load forecast, and wind/solar forecast source"
+    - name: "regelleistung.net (German TSOs)"
+      url: "https://www.regelleistung.net/"
+      role: "Official FCR, aFRR, and mFRR auction platform (excluded from DA-only scope)"
+    - name: "Modo Energy public European BESS commentary"
+      url: "https://modoenergy.com/"
+      role: "Public qualitative context on European 2h BESS multi-market revenue stacking"
+    - name: "Enspired public battery optimization commentary"
+      url: "https://www.enspired-trading.com/"
+      role: "Public qualitative context on DE-LU DA + IDC + ancillary co-optimization"

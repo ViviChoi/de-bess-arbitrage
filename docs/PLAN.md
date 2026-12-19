@@ -140,5 +140,5 @@
 
 **Requirements:**
 1. Verify clean deployment readiness in `/tmp/venv_de_bess_app_check` with ONLY root `requirements.txt` (5 packages, zero `entsoe`/`pyomo`/`lightgbm`/`mlforecast`), confirm `< 5s` boot, HTTP 200, and all 5 pages zero exceptions, then shut down server and delete `/tmp/venv_de_bess_app_check`.
-2. Verify `git ls-files | grep -E "^(\.env|references/|data/raw/|study/|\.superpowers/)" | wc -l` == `0`, `git remote -v` empty, `data/processed/` `< 10 MB`, `make check-app-env` passes, `git grep -n "/Users/macmini"` == `0`, and full `.venv/bin/pytest -v` passes with `0` warnings.
+2. Verify `git ls-files | grep -E "^(\.env|references/|data/raw/|study/|\.superpowers/)" | wc -l` == `0`, `git remote -v` empty, `data/processed/` `< 10 MB`, `make check-app-env` passes, `git grep` for `<local-user-home-prefix>` == `0`, and full `.venv/bin/pytest -v` passes with `0` warnings.
 3. **DO NOT run `gh repo create` or `git push`** — keep 100% local on `feat/de-bess-arbitrage`. Commit cleanly.

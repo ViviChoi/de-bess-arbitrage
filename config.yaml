@@ -1,0 +1,97 @@
+project:
+  name: "01_DE_bess_arbitrage"
+  license: "MIT"
+  bidding_zone: "DE_LU"
+  timezone: "Europe/Berlin"
+  currency: "EUR"
+
+data:
+  start_date: "2023-01-01"
+  end_date: "2026-01-01"
+  margin_hours: 2
+  sdac_15m_cutover: "2025-10-01"
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  short_gap_hours: 3
+  bounds:
+    price_min_eur_mwh: -500.0
+    price_max_eur_mwh: 4000.0
+    load_min_mw: 0.0
+    gen_min_mw: 0.0
+  zenodo_de_url: "https://zenodo.org/records/4624805/files/DE.csv"
+  allowed_hosts:
+    - "web-api.tp.entsoe.eu"
+    - "zenodo.org"
+    - "files.zenodo.org"
+    - "www.smard.de"
+  http_timeout_seconds: 60
+  max_retries: 3
+  probe_dates:
+    post_cutover_start: "2025-10-15"
+    post_cutover_end: "2025-10-17"
+    pre_cutover_start: "2025-06-01"
+    pre_cutover_end: "2025-06-03"
+
+battery:
+  power_mw: 1.0
+  energy_mwh: 2.0
+  duration_hours: 2.0
+  soc_init: 0.5
+  soc_min: 0.0
+  soc_max: 1.0
+  max_daily_cycles: 1.5
+  tie_breaker_eur_mwh: 0.0001
+  regimes:
+    ideal:
+      round_trip_efficiency: 0.90
+      c_deg_eur_mwh: 0.0
+      tie_breaker_eur_mwh: 0.0001
+    realistic:
+      round_trip_efficiency: 0.85
+      c_deg_eur_mwh: 20.0
+      tie_breaker_eur_mwh: 0.0
+  sensitivity_grid:
+    c_deg_eur_mwh: [0.0, 10.0, 20.0, 30.0]
+    max_daily_cycles: [1.0, 1.5, 2.0]
+
+forecasting:
+  calibration_years: [2023, 2024]
+  oos_test_year: 2025
+  lear_short_days: 84
+  lear_long_days: 721
+  lear_vanilla_days: 721
+  lear_ic_criterion: "aic"
+  lear_max_iter: 2500
+  zenodo_calibration_days: 728
+  zenodo_smoke_test_days: 28
+  lgbm_retrain_days: 7
+  lgbm_params:
+    n_estimators: 300
+    learning_rate: 0.03
+    num_leaves: 63
+    min_child_samples: 50
+    subsample: 0.8
+    colsample_bytree: 0.8
+    random_state: 42
+  ewa_eta: 0.2
+  ewa_window_days: 30
+  ewa_shrinkage: 0.15
+  residual_window_days: 60
+  n_scenarios: 20
+  quantiles: [0.10, 0.50, 0.90]
+
+optimization:
+  solver: "appsi_highs"
+  solver_fallback: "highs"
+  cvar_alpha: 0.80
+  cvar_beta: 0.50
+  terminal_value_lookback_days: 7
+  rule_quantile_lookback_days: 7
+  rule_quantile_low: 0.20
+  rule_quantile_high: 0.80
+  failure_capture_threshold: 0.65
+
+oos_lock:
+  status: "frozen_2024_oos"
+  sha256: "726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54"
+  lock_doc: "docs/OOS_LOCK.md"

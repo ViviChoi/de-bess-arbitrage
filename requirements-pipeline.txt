@@ -1,0 +1,12 @@
+entsoe-py==0.8.1
+highspy==1.16.1
+lightgbm==4.7.0
+mlforecast==1.0.2
+pyomo==6.11.0
+pytest==9.2.0
+python-dotenv==1.2.4
+pyyaml==6.0.5
+requests==2.34.2
+scikit-learn==1.9.1
+scipy==1.17.1
+statsmodels==0.15.0
