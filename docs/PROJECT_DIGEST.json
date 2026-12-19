@@ -1,0 +1,2009 @@
+{
+  "schema_version": "1.0.0",
+  "project": {
+    "name": "01_DE_bess_arbitrage",
+    "title": "Germany (DE-LU) Day-Ahead BESS Arbitrage: Forecasting Arena & Stochastic CVaR80 MILP Workbench",
+    "publication_status": "local_only_pending_release",
+    "remote_configured": false,
+    "branch": "feat/de-bess-arbitrage",
+    "license": "MIT",
+    "bidding_zone": "DE_LU",
+    "timezone": "Europe/Berlin",
+    "currency": "EUR",
+    "calibration_years": [
+      2023,
+      2024
+    ],
+    "oos_test_year": 2025,
+    "python_version_spec": ">=3.11,<3.12",
+    "primary_data_source": "ENTSO-E Transparency Platform (DE-LU, sequence=1)",
+    "pipeline_elapsed_seconds": 298.25,
+    "test_suite_summary": "56/56 pytest passed (0 warnings under filterwarnings=['error'])",
+    "target_audience": [
+      "Enspired",
+      "Entrix",
+      "Suena",
+      "Statkraft",
+      "RWE",
+      "Axpo",
+      "Modo Energy"
+    ]
+  },
+  "oos_lock": {
+    "status": "frozen_2024_oos",
+    "sha256": "726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54",
+    "lock_doc": "docs/OOS_LOCK.md",
+    "calibration_hourly_rows_2023_2024": 17544,
+    "validation_days_2024": 366,
+    "oos_test_days_2025": 365,
+    "oos_test_hours_2025": 8760,
+    "post_hoc_retuning": false
+  },
+  "config_summary": {
+    "battery": {
+      "power_mw": 1.0,
+      "energy_mwh": 2.0,
+      "duration_hours": 2.0,
+      "soc_init": 0.5,
+      "soc_min": 0.0,
+      "soc_max": 1.0,
+      "max_daily_cycles": 1.5,
+      "tie_breaker_eur_mwh": 0.0001,
+      "regimes": {
+        "ideal": {
+          "round_trip_efficiency": 0.9,
+          "c_deg_eur_mwh": 0.0,
+          "tie_breaker_eur_mwh": 0.0001
+        },
+        "realistic": {
+          "round_trip_efficiency": 0.85,
+          "c_deg_eur_mwh": 20.0,
+          "tie_breaker_eur_mwh": 0.0
+        }
+      },
+      "sensitivity_grid": {
+        "c_deg_eur_mwh": [
+          0.0,
+          10.0,
+          20.0,
+          30.0
+        ],
+        "max_daily_cycles": [
+          1.0,
+          1.5,
+          2.0
+        ]
+      }
+    },
+    "forecasting": {
+      "calibration_years": [
+        2023,
+        2024
+      ],
+      "oos_test_year": 2025,
+      "lear_short_days": 84,
+      "lear_long_days": 721,
+      "lear_vanilla_days": 721,
+      "lear_ic_criterion": "aic",
+      "lear_max_iter": 2500,
+      "zenodo_calibration_days": 728,
+      "zenodo_smoke_test_days": 28,
+      "lgbm_retrain_days": 7,
+      "lgbm_params": {
+        "n_estimators": 300,
+        "learning_rate": 0.03,
+        "num_leaves": 63,
+        "min_child_samples": 50,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "random_state": 42
+      },
+      "ewa_eta": 0.2,
+      "ewa_window_days": 30,
+      "ewa_shrinkage": 0.15,
+      "residual_window_days": 60,
+      "n_scenarios": 20,
+      "quantiles": [
+        0.1,
+        0.5,
+        0.9
+      ]
+    },
+    "optimization": {
+      "solver": "appsi_highs",
+      "solver_fallback": "highs",
+      "cvar_alpha": 0.8,
+      "cvar_beta": 0.5,
+      "terminal_value_lookback_days": 7,
+      "rule_quantile_lookback_days": 7,
+      "rule_quantile_low": 0.2,
+      "rule_quantile_high": 0.8,
+      "failure_capture_threshold": 0.65
+    },
+    "data": {
+      "start_date": "2023-01-01",
+      "end_date": "2026-01-01",
+      "sdac_15m_cutover": "2025-10-01",
+      "short_gap_hours": 3
+    }
+  },
+  "h1_h4_verdicts": [
+    {
+      "hypothesis_id": "H1",
+      "short_name": "German Physical Fundamentals Lift",
+      "metric": "realistic_capture_rate_vs_pf_pct",
+      "verdict": "MIXED",
+      "primary_value": 94.7441200904516,
+      "benchmark_value": 92.79773536103917,
+      "delta_value": 1.9463847294124204,
+      "unit": "%",
+      "summary": "2/3 split-physical models beat both naive (80.81%) and merged lear_vanilla (92.80%) on realistic capture rate: lear_long=92.48%, lgbm=93.12%, ens_ewa=94.74%."
+    },
+    {
+      "hypothesis_id": "H2",
+      "short_name": "Forecast Combination Paradox",
+      "metric": "realistic_net_revenue_eur_mw_yr",
+      "verdict": "MIXED",
+      "primary_value": 56622.71421025643,
+      "benchmark_value": 56585.92069346228,
+      "delta_value": 36.79351679415413,
+      "unit": "EUR/MW/yr",
+      "summary": "ens_ewa=56,623, lgbm=55,650 vs lear_short=52,744, lear_long=55,267, ens_equal=56,586 EUR/MW/yr (realistic)."
+    },
+    {
+      "hypothesis_id": "H3",
+      "short_name": "CVaR80 Stochastic vs Deterministic",
+      "metric": "delta_net_revenue_eur_mw_yr",
+      "verdict": "FAIL",
+      "primary_value": 56122.01627123039,
+      "benchmark_value": 56622.71421025643,
+      "delta_value": -500.6979390260385,
+      "unit": "EUR/MW/yr",
+      "summary": "stochastic_ewa=56,122 EUR/MW/yr (382.9 EFC) vs ens_ewa=56,623 EUR/MW/yr (390.3 EFC): delta_rev=-501 EUR (-0.88%), delta_EFC=-1.89%."
+    },
+    {
+      "hypothesis_id": "H4a",
+      "short_name": "Q4 2025 SDAC 15-min MTU Uplift",
+      "metric": "pf_realistic_uplift_pct",
+      "verdict": "PASS",
+      "primary_value": 25.544196009098332,
+      "benchmark_value": 5.0,
+      "delta_value": 20.544196009098332,
+      "unit": "%",
+      "summary": "Realistic Q4 15m vs 60m PF upper bound: 9,623 vs 7,665 EUR/MW (+25.54%); D-1 persistence lower bound: 4,681 vs 3,747 EUR/MW (+24.93%)."
+    },
+    {
+      "hypothesis_id": "H4b",
+      "short_name": "Cycling Headroom at c_deg=20",
+      "metric": "net_revenue_gain_1.0_to_2.0_eur_mw_yr",
+      "verdict": "PASS",
+      "primary_value": 57833.94412560067,
+      "benchmark_value": 51763.772321445096,
+      "delta_value": 6070.171804155572,
+      "unit": "EUR/MW/yr",
+      "summary": "c_deg=20 EUR/MWh: PF 1.0/1.5/2.0=54,298/59,764/61,220; ens_ewa 1.0/1.5/2.0=51,764/56,623/57,834 EUR/MW/yr."
+    }
+  ],
+  "annual_results_2025": {
+    "rolling_realistic": [
+      {
+        "strategy": "perfect_foresight",
+        "net_revenue_eur_mw_yr": 59763.83,
+        "gross_da_eur_mw_yr": 75053.1,
+        "wear_cost_eur_mw_yr": 15289.27,
+        "total_value_eur_mw_yr": 59849.97,
+        "capture_rate_vs_pf_pct": 100.0,
+        "efc": 382.23,
+        "mae_eur_mwh": 0.0,
+        "rmse_eur_mwh": 0.0,
+        "rmae": 0.0,
+        "spread_mae_eur_mwh": 0.0,
+        "pinball_q50_eur_mwh": 0.0,
+        "pinball_band_eur_mwh": 0.0,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_ewa",
+        "net_revenue_eur_mw_yr": 56622.71,
+        "gross_da_eur_mw_yr": 72233.96,
+        "wear_cost_eur_mw_yr": 15611.25,
+        "total_value_eur_mw_yr": 56708.86,
+        "capture_rate_vs_pf_pct": 94.74,
+        "efc": 390.28,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_equal",
+        "net_revenue_eur_mw_yr": 56585.92,
+        "gross_da_eur_mw_yr": 72103.68,
+        "wear_cost_eur_mw_yr": 15517.76,
+        "total_value_eur_mw_yr": 56672.06,
+        "capture_rate_vs_pf_pct": 94.68,
+        "efc": 387.94,
+        "mae_eur_mwh": 11.5249,
+        "rmse_eur_mwh": 19.0421,
+        "rmae": 0.4197,
+        "spread_mae_eur_mwh": 27.9998,
+        "pinball_q50_eur_mwh": 5.7625,
+        "pinball_band_eur_mwh": 5.7625,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "stochastic_ewa",
+        "net_revenue_eur_mw_yr": 56122.02,
+        "gross_da_eur_mw_yr": 71437.73,
+        "wear_cost_eur_mw_yr": 15315.71,
+        "total_value_eur_mw_yr": 56208.16,
+        "capture_rate_vs_pf_pct": 93.91,
+        "efc": 382.89,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lgbm",
+        "net_revenue_eur_mw_yr": 55650.31,
+        "gross_da_eur_mw_yr": 71399.62,
+        "wear_cost_eur_mw_yr": 15749.32,
+        "total_value_eur_mw_yr": 55736.45,
+        "capture_rate_vs_pf_pct": 93.12,
+        "efc": 393.73,
+        "mae_eur_mwh": 13.245,
+        "rmse_eur_mwh": 21.723,
+        "rmae": 0.4823,
+        "spread_mae_eur_mwh": 28.0551,
+        "pinball_q50_eur_mwh": 6.6225,
+        "pinball_band_eur_mwh": 6.6225,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_vanilla",
+        "net_revenue_eur_mw_yr": 55459.48,
+        "gross_da_eur_mw_yr": 70933.46,
+        "wear_cost_eur_mw_yr": 15473.98,
+        "total_value_eur_mw_yr": 55545.62,
+        "capture_rate_vs_pf_pct": 92.8,
+        "efc": 386.85,
+        "mae_eur_mwh": 12.2418,
+        "rmse_eur_mwh": 20.0231,
+        "rmae": 0.4458,
+        "spread_mae_eur_mwh": 29.9894,
+        "pinball_q50_eur_mwh": 6.1209,
+        "pinball_band_eur_mwh": 6.1209,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_long",
+        "net_revenue_eur_mw_yr": 55267.21,
+        "gross_da_eur_mw_yr": 70850.58,
+        "wear_cost_eur_mw_yr": 15583.37,
+        "total_value_eur_mw_yr": 55353.35,
+        "capture_rate_vs_pf_pct": 92.48,
+        "efc": 389.58,
+        "mae_eur_mwh": 12.4816,
+        "rmse_eur_mwh": 20.0636,
+        "rmae": 0.4545,
+        "spread_mae_eur_mwh": 30.8739,
+        "pinball_q50_eur_mwh": 6.2408,
+        "pinball_band_eur_mwh": 6.2408,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_short",
+        "net_revenue_eur_mw_yr": 52743.73,
+        "gross_da_eur_mw_yr": 69112.69,
+        "wear_cost_eur_mw_yr": 16368.95,
+        "total_value_eur_mw_yr": 52829.88,
+        "capture_rate_vs_pf_pct": 88.25,
+        "efc": 409.22,
+        "mae_eur_mwh": 14.1108,
+        "rmse_eur_mwh": 23.2603,
+        "rmae": 0.5138,
+        "spread_mae_eur_mwh": 32.4026,
+        "pinball_q50_eur_mwh": 7.0554,
+        "pinball_band_eur_mwh": 7.0554,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "naive",
+        "net_revenue_eur_mw_yr": 48292.64,
+        "gross_da_eur_mw_yr": 63829.01,
+        "wear_cost_eur_mw_yr": 15536.37,
+        "total_value_eur_mw_yr": 48378.78,
+        "capture_rate_vs_pf_pct": 80.81,
+        "efc": 388.41,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "rule_quantile",
+        "net_revenue_eur_mw_yr": 23424.81,
+        "gross_da_eur_mw_yr": 30954.22,
+        "wear_cost_eur_mw_yr": 7529.41,
+        "total_value_eur_mw_yr": 23338.66,
+        "capture_rate_vs_pf_pct": 39.2,
+        "efc": 188.24,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      }
+    ],
+    "rolling_ideal": [
+      {
+        "strategy": "perfect_foresight",
+        "net_revenue_eur_mw_yr": 82807.57,
+        "gross_da_eur_mw_yr": 82807.57,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 82893.71,
+        "capture_rate_vs_pf_pct": 100.0,
+        "efc": 512.59,
+        "mae_eur_mwh": 0.0,
+        "rmse_eur_mwh": 0.0,
+        "rmae": 0.0,
+        "spread_mae_eur_mwh": 0.0,
+        "pinball_q50_eur_mwh": 0.0,
+        "pinball_band_eur_mwh": 0.0,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_ewa",
+        "net_revenue_eur_mw_yr": 79472.21,
+        "gross_da_eur_mw_yr": 79472.21,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 79558.36,
+        "capture_rate_vs_pf_pct": 95.97,
+        "efc": 518.11,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_equal",
+        "net_revenue_eur_mw_yr": 79368.14,
+        "gross_da_eur_mw_yr": 79368.14,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 79454.28,
+        "capture_rate_vs_pf_pct": 95.85,
+        "efc": 520.91,
+        "mae_eur_mwh": 11.5249,
+        "rmse_eur_mwh": 19.0421,
+        "rmae": 0.4197,
+        "spread_mae_eur_mwh": 27.9998,
+        "pinball_q50_eur_mwh": 5.7625,
+        "pinball_band_eur_mwh": 5.7625,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "stochastic_ewa",
+        "net_revenue_eur_mw_yr": 78923.57,
+        "gross_da_eur_mw_yr": 78923.57,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 79009.72,
+        "capture_rate_vs_pf_pct": 95.31,
+        "efc": 514.49,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lgbm",
+        "net_revenue_eur_mw_yr": 78688.61,
+        "gross_da_eur_mw_yr": 78688.61,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 78774.75,
+        "capture_rate_vs_pf_pct": 95.03,
+        "efc": 523.21,
+        "mae_eur_mwh": 13.245,
+        "rmse_eur_mwh": 21.723,
+        "rmae": 0.4823,
+        "spread_mae_eur_mwh": 28.0551,
+        "pinball_q50_eur_mwh": 6.6225,
+        "pinball_band_eur_mwh": 6.6225,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_vanilla",
+        "net_revenue_eur_mw_yr": 78258.17,
+        "gross_da_eur_mw_yr": 78258.17,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 78344.31,
+        "capture_rate_vs_pf_pct": 94.51,
+        "efc": 520.6,
+        "mae_eur_mwh": 12.2418,
+        "rmse_eur_mwh": 20.0231,
+        "rmae": 0.4458,
+        "spread_mae_eur_mwh": 29.9894,
+        "pinball_q50_eur_mwh": 6.1209,
+        "pinball_band_eur_mwh": 6.1209,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_long",
+        "net_revenue_eur_mw_yr": 78098.98,
+        "gross_da_eur_mw_yr": 78098.98,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 78185.13,
+        "capture_rate_vs_pf_pct": 94.31,
+        "efc": 521.4,
+        "mae_eur_mwh": 12.4816,
+        "rmse_eur_mwh": 20.0636,
+        "rmae": 0.4545,
+        "spread_mae_eur_mwh": 30.8739,
+        "pinball_q50_eur_mwh": 6.2408,
+        "pinball_band_eur_mwh": 6.2408,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_short",
+        "net_revenue_eur_mw_yr": 75448.53,
+        "gross_da_eur_mw_yr": 75448.53,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 75534.67,
+        "capture_rate_vs_pf_pct": 91.11,
+        "efc": 526.12,
+        "mae_eur_mwh": 14.1108,
+        "rmse_eur_mwh": 23.2603,
+        "rmae": 0.5138,
+        "spread_mae_eur_mwh": 32.4026,
+        "pinball_q50_eur_mwh": 7.0554,
+        "pinball_band_eur_mwh": 7.0554,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "naive",
+        "net_revenue_eur_mw_yr": 72384.67,
+        "gross_da_eur_mw_yr": 72384.67,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 72298.53,
+        "capture_rate_vs_pf_pct": 87.41,
+        "efc": 512.64,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "rule_quantile",
+        "net_revenue_eur_mw_yr": 33011.44,
+        "gross_da_eur_mw_yr": 33011.44,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 32925.3,
+        "capture_rate_vs_pf_pct": 39.87,
+        "efc": 193.78,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      }
+    ],
+    "daily_reset_realistic": [
+      {
+        "strategy": "perfect_foresight",
+        "net_revenue_eur_mw_yr": 58159.69,
+        "gross_da_eur_mw_yr": 74202.01,
+        "wear_cost_eur_mw_yr": 16042.32,
+        "total_value_eur_mw_yr": 58159.69,
+        "capture_rate_vs_pf_pct": 100.0,
+        "efc": 401.06,
+        "mae_eur_mwh": 0.0,
+        "rmse_eur_mwh": 0.0,
+        "rmae": 0.0,
+        "spread_mae_eur_mwh": 0.0,
+        "pinball_q50_eur_mwh": 0.0,
+        "pinball_band_eur_mwh": 0.0,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_ewa",
+        "net_revenue_eur_mw_yr": 54547.52,
+        "gross_da_eur_mw_yr": 71041.82,
+        "wear_cost_eur_mw_yr": 16494.3,
+        "total_value_eur_mw_yr": 54547.52,
+        "capture_rate_vs_pf_pct": 93.79,
+        "efc": 412.36,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_equal",
+        "net_revenue_eur_mw_yr": 54366.2,
+        "gross_da_eur_mw_yr": 70854.81,
+        "wear_cost_eur_mw_yr": 16488.61,
+        "total_value_eur_mw_yr": 54366.2,
+        "capture_rate_vs_pf_pct": 93.48,
+        "efc": 412.22,
+        "mae_eur_mwh": 11.5249,
+        "rmse_eur_mwh": 19.0421,
+        "rmae": 0.4197,
+        "spread_mae_eur_mwh": 27.9998,
+        "pinball_q50_eur_mwh": 5.7625,
+        "pinball_band_eur_mwh": 5.7625,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "stochastic_ewa",
+        "net_revenue_eur_mw_yr": 53933.09,
+        "gross_da_eur_mw_yr": 70188.71,
+        "wear_cost_eur_mw_yr": 16255.62,
+        "total_value_eur_mw_yr": 53933.09,
+        "capture_rate_vs_pf_pct": 92.73,
+        "efc": 406.39,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_long",
+        "net_revenue_eur_mw_yr": 53669.49,
+        "gross_da_eur_mw_yr": 70097.38,
+        "wear_cost_eur_mw_yr": 16427.88,
+        "total_value_eur_mw_yr": 53669.49,
+        "capture_rate_vs_pf_pct": 92.28,
+        "efc": 410.7,
+        "mae_eur_mwh": 12.4816,
+        "rmse_eur_mwh": 20.0636,
+        "rmae": 0.4545,
+        "spread_mae_eur_mwh": 30.8739,
+        "pinball_q50_eur_mwh": 6.2408,
+        "pinball_band_eur_mwh": 6.2408,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_vanilla",
+        "net_revenue_eur_mw_yr": 53518.47,
+        "gross_da_eur_mw_yr": 70015.47,
+        "wear_cost_eur_mw_yr": 16497.0,
+        "total_value_eur_mw_yr": 53518.47,
+        "capture_rate_vs_pf_pct": 92.02,
+        "efc": 412.43,
+        "mae_eur_mwh": 12.2418,
+        "rmse_eur_mwh": 20.0231,
+        "rmae": 0.4458,
+        "spread_mae_eur_mwh": 29.9894,
+        "pinball_q50_eur_mwh": 6.1209,
+        "pinball_band_eur_mwh": 6.1209,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lgbm",
+        "net_revenue_eur_mw_yr": 53479.84,
+        "gross_da_eur_mw_yr": 70052.81,
+        "wear_cost_eur_mw_yr": 16572.98,
+        "total_value_eur_mw_yr": 53479.84,
+        "capture_rate_vs_pf_pct": 91.95,
+        "efc": 414.32,
+        "mae_eur_mwh": 13.245,
+        "rmse_eur_mwh": 21.723,
+        "rmae": 0.4823,
+        "spread_mae_eur_mwh": 28.0551,
+        "pinball_q50_eur_mwh": 6.6225,
+        "pinball_band_eur_mwh": 6.6225,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_short",
+        "net_revenue_eur_mw_yr": 50159.01,
+        "gross_da_eur_mw_yr": 67599.21,
+        "wear_cost_eur_mw_yr": 17440.2,
+        "total_value_eur_mw_yr": 50159.01,
+        "capture_rate_vs_pf_pct": 86.24,
+        "efc": 436.0,
+        "mae_eur_mwh": 14.1108,
+        "rmse_eur_mwh": 23.2603,
+        "rmae": 0.5138,
+        "spread_mae_eur_mwh": 32.4026,
+        "pinball_q50_eur_mwh": 7.0554,
+        "pinball_band_eur_mwh": 7.0554,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "naive",
+        "net_revenue_eur_mw_yr": 46215.72,
+        "gross_da_eur_mw_yr": 62508.77,
+        "wear_cost_eur_mw_yr": 16293.05,
+        "total_value_eur_mw_yr": 46215.72,
+        "capture_rate_vs_pf_pct": 79.46,
+        "efc": 407.33,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "rule_quantile",
+        "net_revenue_eur_mw_yr": 11461.07,
+        "gross_da_eur_mw_yr": 23082.57,
+        "wear_cost_eur_mw_yr": 11621.5,
+        "total_value_eur_mw_yr": 11461.07,
+        "capture_rate_vs_pf_pct": 19.71,
+        "efc": 290.54,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      }
+    ],
+    "daily_reset_ideal": [
+      {
+        "strategy": "perfect_foresight",
+        "net_revenue_eur_mw_yr": 81961.49,
+        "gross_da_eur_mw_yr": 81961.49,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 81961.49,
+        "capture_rate_vs_pf_pct": 100.0,
+        "efc": 531.68,
+        "mae_eur_mwh": 0.0,
+        "rmse_eur_mwh": 0.0,
+        "rmae": 0.0,
+        "spread_mae_eur_mwh": 0.0,
+        "pinball_q50_eur_mwh": 0.0,
+        "pinball_band_eur_mwh": 0.0,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_ewa",
+        "net_revenue_eur_mw_yr": 78377.96,
+        "gross_da_eur_mw_yr": 78377.96,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 78377.96,
+        "capture_rate_vs_pf_pct": 95.63,
+        "efc": 536.89,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "ens_equal",
+        "net_revenue_eur_mw_yr": 78141.17,
+        "gross_da_eur_mw_yr": 78141.17,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 78141.17,
+        "capture_rate_vs_pf_pct": 95.34,
+        "efc": 537.07,
+        "mae_eur_mwh": 11.5249,
+        "rmse_eur_mwh": 19.0421,
+        "rmae": 0.4197,
+        "spread_mae_eur_mwh": 27.9998,
+        "pinball_q50_eur_mwh": 5.7625,
+        "pinball_band_eur_mwh": 5.7625,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "stochastic_ewa",
+        "net_revenue_eur_mw_yr": 77794.21,
+        "gross_da_eur_mw_yr": 77794.21,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 77794.21,
+        "capture_rate_vs_pf_pct": 94.92,
+        "efc": 532.44,
+        "mae_eur_mwh": 11.4218,
+        "rmse_eur_mwh": 18.9038,
+        "rmae": 0.4159,
+        "spread_mae_eur_mwh": 28.1868,
+        "pinball_q50_eur_mwh": 5.7109,
+        "pinball_band_eur_mwh": 3.9211,
+        "has_probabilistic_band": true,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lgbm",
+        "net_revenue_eur_mw_yr": 77740.74,
+        "gross_da_eur_mw_yr": 77740.74,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 77740.74,
+        "capture_rate_vs_pf_pct": 94.85,
+        "efc": 535.08,
+        "mae_eur_mwh": 13.245,
+        "rmse_eur_mwh": 21.723,
+        "rmae": 0.4823,
+        "spread_mae_eur_mwh": 28.0551,
+        "pinball_q50_eur_mwh": 6.6225,
+        "pinball_band_eur_mwh": 6.6225,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_long",
+        "net_revenue_eur_mw_yr": 77489.32,
+        "gross_da_eur_mw_yr": 77489.32,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 77489.32,
+        "capture_rate_vs_pf_pct": 94.54,
+        "efc": 536.2,
+        "mae_eur_mwh": 12.4816,
+        "rmse_eur_mwh": 20.0636,
+        "rmae": 0.4545,
+        "spread_mae_eur_mwh": 30.8739,
+        "pinball_q50_eur_mwh": 6.2408,
+        "pinball_band_eur_mwh": 6.2408,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_vanilla",
+        "net_revenue_eur_mw_yr": 77481.02,
+        "gross_da_eur_mw_yr": 77481.02,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 77481.02,
+        "capture_rate_vs_pf_pct": 94.53,
+        "efc": 537.89,
+        "mae_eur_mwh": 12.2418,
+        "rmse_eur_mwh": 20.0231,
+        "rmae": 0.4458,
+        "spread_mae_eur_mwh": 29.9894,
+        "pinball_q50_eur_mwh": 6.1209,
+        "pinball_band_eur_mwh": 6.1209,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "lear_short",
+        "net_revenue_eur_mw_yr": 74226.61,
+        "gross_da_eur_mw_yr": 74226.61,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 74226.61,
+        "capture_rate_vs_pf_pct": 90.56,
+        "efc": 539.96,
+        "mae_eur_mwh": 14.1108,
+        "rmse_eur_mwh": 23.2603,
+        "rmae": 0.5138,
+        "spread_mae_eur_mwh": 32.4026,
+        "pinball_q50_eur_mwh": 7.0554,
+        "pinball_band_eur_mwh": 7.0554,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "naive",
+        "net_revenue_eur_mw_yr": 70713.79,
+        "gross_da_eur_mw_yr": 70713.79,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 70713.79,
+        "capture_rate_vs_pf_pct": 86.28,
+        "efc": 530.25,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      },
+      {
+        "strategy": "rule_quantile",
+        "net_revenue_eur_mw_yr": 26621.39,
+        "gross_da_eur_mw_yr": 26621.39,
+        "wear_cost_eur_mw_yr": 0.0,
+        "total_value_eur_mw_yr": 26621.39,
+        "capture_rate_vs_pf_pct": 32.48,
+        "efc": 298.89,
+        "mae_eur_mwh": 27.4617,
+        "rmse_eur_mwh": 43.0885,
+        "rmae": 1.0,
+        "spread_mae_eur_mwh": 50.1877,
+        "pinball_q50_eur_mwh": 13.7308,
+        "pinball_band_eur_mwh": 13.7308,
+        "has_probabilistic_band": false,
+        "daily_dominance_violations": 0
+      }
+    ],
+    "mae_vs_capture_decoupling": {
+      "headline": "lgbm ranks #5/7 on hourly MAE (13.2450 EUR/MWh) but #2/7 on daily Spread MAE (28.0551) and #3/8 non-oracle deterministic MILP net revenue (55,650.31 EUR/MW/yr, 93.12% capture; #4/9 non-oracle incl. stochastic_ewa, #1/5 single models).",
+      "ranking_table": [
+        {
+          "model": "ens_ewa",
+          "mae_rank_of_7": 1,
+          "spread_mae_rank_of_7": 3,
+          "det_revenue_rank_of_8": 1,
+          "capture_realistic_pct": 94.74
+        },
+        {
+          "model": "ens_equal",
+          "mae_rank_of_7": 2,
+          "spread_mae_rank_of_7": 1,
+          "det_revenue_rank_of_8": 2,
+          "capture_realistic_pct": 94.68
+        },
+        {
+          "model": "lear_vanilla",
+          "mae_rank_of_7": 3,
+          "spread_mae_rank_of_7": 4,
+          "det_revenue_rank_of_8": 4,
+          "capture_realistic_pct": 92.8
+        },
+        {
+          "model": "lear_long",
+          "mae_rank_of_7": 4,
+          "spread_mae_rank_of_7": 5,
+          "det_revenue_rank_of_8": 5,
+          "capture_realistic_pct": 92.48
+        },
+        {
+          "model": "lgbm",
+          "mae_rank_of_7": 5,
+          "spread_mae_rank_of_7": 2,
+          "det_revenue_rank_of_8": 3,
+          "capture_realistic_pct": 93.12
+        },
+        {
+          "model": "lear_short",
+          "mae_rank_of_7": 6,
+          "spread_mae_rank_of_7": 6,
+          "det_revenue_rank_of_8": 6,
+          "capture_realistic_pct": 88.25
+        },
+        {
+          "model": "naive",
+          "mae_rank_of_7": 7,
+          "spread_mae_rank_of_7": 7,
+          "det_revenue_rank_of_8": 7,
+          "capture_realistic_pct": 80.81
+        }
+      ]
+    },
+    "cvar80_tail_risk_comparison": {
+      "ens_ewa": {
+        "days": 365,
+        "annual_net_eur_mw_yr": 56622.71,
+        "annual_efc": 390.28,
+        "net_per_efc_eur": 145.08,
+        "daily_p05_eur_mw": -66.32,
+        "daily_cvar95_worst_18d_eur_mw": -142.34,
+        "daily_cvar95_le_p05_19d_eur_mw": -138.48,
+        "daily_cvar80_le_p20_eur_mw": -41.45,
+        "negative_profit_days": 46
+      },
+      "stochastic_ewa": {
+        "days": 365,
+        "annual_net_eur_mw_yr": 56122.02,
+        "annual_efc": 382.89,
+        "net_per_efc_eur": 146.57,
+        "daily_p05_eur_mw": -56.32,
+        "daily_cvar95_worst_18d_eur_mw": -129.64,
+        "daily_cvar95_le_p05_19d_eur_mw": -125.84,
+        "daily_cvar80_le_p20_eur_mw": -39.51,
+        "negative_profit_days": 44
+      },
+      "note": "CVaR95 reported under both worst-18-day floor(0.05*365) convention (-142.34 vs -129.64) and <= P05 19-day inclusive convention (-138.48 vs -125.84)."
+    },
+    "cycling_frontier_c_deg_20": [
+      {
+        "strategy": "perfect_foresight",
+        "max_daily_cycles": 1.0,
+        "net_revenue_eur_mw_yr": 54297.71,
+        "efc": 309.78,
+        "net_per_cycle_eur": 175.28,
+        "capture_rate_vs_pf_pct": 100.0
+      },
+      {
+        "strategy": "ens_ewa",
+        "max_daily_cycles": 1.0,
+        "net_revenue_eur_mw_yr": 51763.77,
+        "efc": 320.29,
+        "net_per_cycle_eur": 161.61,
+        "capture_rate_vs_pf_pct": 95.33
+      },
+      {
+        "strategy": "stochastic_ewa",
+        "max_daily_cycles": 1.0,
+        "net_revenue_eur_mw_yr": 51454.63,
+        "efc": 316.36,
+        "net_per_cycle_eur": 162.65,
+        "capture_rate_vs_pf_pct": 94.76
+      },
+      {
+        "strategy": "lear_long",
+        "max_daily_cycles": 1.0,
+        "net_revenue_eur_mw_yr": 51152.05,
+        "efc": 321.7,
+        "net_per_cycle_eur": 159.01,
+        "capture_rate_vs_pf_pct": 94.21
+      },
+      {
+        "strategy": "rule_quantile",
+        "max_daily_cycles": 1.0,
+        "net_revenue_eur_mw_yr": 22045.3,
+        "efc": 183.21,
+        "net_per_cycle_eur": 120.33,
+        "capture_rate_vs_pf_pct": 40.6
+      },
+      {
+        "strategy": "perfect_foresight",
+        "max_daily_cycles": 1.5,
+        "net_revenue_eur_mw_yr": 59763.83,
+        "efc": 382.23,
+        "net_per_cycle_eur": 156.35,
+        "capture_rate_vs_pf_pct": 100.0
+      },
+      {
+        "strategy": "ens_ewa",
+        "max_daily_cycles": 1.5,
+        "net_revenue_eur_mw_yr": 56622.71,
+        "efc": 390.28,
+        "net_per_cycle_eur": 145.08,
+        "capture_rate_vs_pf_pct": 94.74
+      },
+      {
+        "strategy": "stochastic_ewa",
+        "max_daily_cycles": 1.5,
+        "net_revenue_eur_mw_yr": 56122.02,
+        "efc": 382.89,
+        "net_per_cycle_eur": 146.57,
+        "capture_rate_vs_pf_pct": 93.91
+      },
+      {
+        "strategy": "lear_long",
+        "max_daily_cycles": 1.5,
+        "net_revenue_eur_mw_yr": 55267.21,
+        "efc": 389.58,
+        "net_per_cycle_eur": 141.86,
+        "capture_rate_vs_pf_pct": 92.48
+      },
+      {
+        "strategy": "rule_quantile",
+        "max_daily_cycles": 1.5,
+        "net_revenue_eur_mw_yr": 23424.81,
+        "efc": 188.24,
+        "net_per_cycle_eur": 124.44,
+        "capture_rate_vs_pf_pct": 39.2
+      },
+      {
+        "strategy": "perfect_foresight",
+        "max_daily_cycles": 2.0,
+        "net_revenue_eur_mw_yr": 61219.64,
+        "efc": 417.88,
+        "net_per_cycle_eur": 146.5,
+        "capture_rate_vs_pf_pct": 100.0
+      },
+      {
+        "strategy": "ens_ewa",
+        "max_daily_cycles": 2.0,
+        "net_revenue_eur_mw_yr": 57833.94,
+        "efc": 424.21,
+        "net_per_cycle_eur": 136.33,
+        "capture_rate_vs_pf_pct": 94.47
+      },
+      {
+        "strategy": "stochastic_ewa",
+        "max_daily_cycles": 2.0,
+        "net_revenue_eur_mw_yr": 57413.58,
+        "efc": 413.38,
+        "net_per_cycle_eur": 138.89,
+        "capture_rate_vs_pf_pct": 93.78
+      },
+      {
+        "strategy": "lear_long",
+        "max_daily_cycles": 2.0,
+        "net_revenue_eur_mw_yr": 56501.95,
+        "efc": 423.01,
+        "net_per_cycle_eur": 133.57,
+        "capture_rate_vs_pf_pct": 92.29
+      },
+      {
+        "strategy": "rule_quantile",
+        "max_daily_cycles": 2.0,
+        "net_revenue_eur_mw_yr": 23600.67,
+        "efc": 189.39,
+        "net_per_cycle_eur": 124.61,
+        "capture_rate_vs_pf_pct": 38.55
+      }
+    ],
+    "dominance_audit": {
+      "daily_evaluations": 14600,
+      "daily_dominance_violations": 0,
+      "annual_pf_checks": [
+        {
+          "regime": "realistic",
+          "horizon_mode": "rolling",
+          "pf_net_eur_mw_yr": 59763.83,
+          "best_non_pf_net_eur_mw_yr": 56622.71,
+          "at_or_below_pf": true
+        },
+        {
+          "regime": "ideal",
+          "horizon_mode": "rolling",
+          "pf_net_eur_mw_yr": 82807.57,
+          "best_non_pf_net_eur_mw_yr": 79472.21,
+          "at_or_below_pf": true
+        },
+        {
+          "regime": "realistic",
+          "horizon_mode": "daily_reset",
+          "pf_net_eur_mw_yr": 58159.69,
+          "best_non_pf_net_eur_mw_yr": 54547.52,
+          "at_or_below_pf": true
+        },
+        {
+          "regime": "ideal",
+          "horizon_mode": "daily_reset",
+          "pf_net_eur_mw_yr": 81961.49,
+          "best_non_pf_net_eur_mw_yr": 78377.96,
+          "at_or_below_pf": true
+        }
+      ]
+    }
+  },
+  "key_statistical_tests": {
+    "multivariate_dm_tests_2025": [
+      {
+        "norm": 1,
+        "h1": "ens_ewa beats naive",
+        "dm_stat": 16.0049,
+        "p_value": 5.90305e-58
+      },
+      {
+        "norm": 1,
+        "h1": "lear_long beats naive",
+        "dm_stat": 14.6058,
+        "p_value": 1.2898e-48
+      },
+      {
+        "norm": 1,
+        "h1": "ens_ewa beats lear_long",
+        "dm_stat": 5.8173,
+        "p_value": 2.99031e-09
+      },
+      {
+        "norm": 1,
+        "h1": "ens_ewa beats lgbm",
+        "dm_stat": 6.0096,
+        "p_value": 9.30125e-10
+      },
+      {
+        "norm": 1,
+        "h1": "ens_ewa beats ens_equal",
+        "dm_stat": 2.9187,
+        "p_value": 0.00175769
+      },
+      {
+        "norm": 1,
+        "h1": "lear_vanilla beats lear_long",
+        "dm_stat": 1.9433,
+        "p_value": 0.0259886
+      },
+      {
+        "norm": 2,
+        "h1": "lear_vanilla beats lear_long",
+        "dm_stat": 0.141,
+        "p_value": 0.443925
+      },
+      {
+        "norm": 2,
+        "h1": "ens_ewa beats ens_equal",
+        "dm_stat": 2.1972,
+        "p_value": 0.0140044
+      }
+    ],
+    "ens_ewa_residual_band_80_coverage": {
+      "covered_hours": 6811,
+      "total_hours": 8760,
+      "empirical_coverage_pct": 77.75
+    },
+    "ens_ewa_smape_distortion": {
+      "all_hours_pct": 28.04,
+      "price_ge_20_pct": 11.54,
+      "price_lt_0_pct": 139.49,
+      "abs_price_lt_10_pct": 161.26,
+      "opposite_sign_hours": 248
+    }
+  },
+  "q4_15m_uplift": {
+    "sdac_cutover_date": "2025-10-01",
+    "quarterly_92d": [
+      {
+        "period": "Q4_2025",
+        "granularity": "quarterly_summary",
+        "strategy": "perfect_foresight",
+        "regime": "realistic",
+        "rev_15m_eur_mw": 9622.533934269119,
+        "rev_60m_eur_mw": 7664.658534729684,
+        "uplift_eur_mw": 1957.8753995394345,
+        "uplift_pct": 25.544196009098332,
+        "rev_60m_nonpositive": false,
+        "gross_15m_eur_mw": 13275.25109131509,
+        "gross_60m_eur_mw": 10842.907470067375,
+        "wear_15m_eur_mw": 3652.717157045974,
+        "wear_60m_eur_mw": 3178.2489353376895,
+        "efc_15m": 91.31792892614938,
+        "efc_60m": 79.45622338344225,
+        "days": 92,
+        "steps_15m": 8836,
+        "steps_60m": 2208
+      },
+      {
+        "period": "Q4_2025",
+        "granularity": "quarterly_summary",
+        "strategy": "perfect_foresight",
+        "regime": "ideal",
+        "rev_15m_eur_mw": 15520.550245352124,
+        "rev_60m_eur_mw": 13046.95990840517,
+        "uplift_eur_mw": 2473.5903369469543,
+        "uplift_pct": 18.95913189212306,
+        "rev_60m_nonpositive": false,
+        "gross_15m_eur_mw": 15520.550245352124,
+        "gross_60m_eur_mw": 13046.95990840517,
+        "wear_15m_eur_mw": 0.0,
+        "wear_60m_eur_mw": 0.0,
+        "efc_15m": 137.30723319220203,
+        "efc_60m": 130.11971585516181,
+        "days": 92,
+        "steps_15m": 8836,
+        "steps_60m": 2208
+      },
+      {
+        "period": "Q4_2025",
+        "granularity": "quarterly_summary",
+        "strategy": "d1_persistence",
+        "regime": "realistic",
+        "rev_15m_eur_mw": 4681.0653116325075,
+        "rev_60m_eur_mw": 3746.830024805203,
+        "uplift_eur_mw": 934.2352868273047,
+        "uplift_pct": 24.93401837399537,
+        "rev_60m_nonpositive": false,
+        "gross_15m_eur_mw": 8383.654290849312,
+        "gross_60m_eur_mw": 7002.078960142892,
+        "wear_15m_eur_mw": 3702.5889792168027,
+        "wear_60m_eur_mw": 3255.2489353376895,
+        "efc_15m": 92.56472448042008,
+        "efc_60m": 81.38122338344226,
+        "days": 92,
+        "steps_15m": 8836,
+        "steps_60m": 2208
+      },
+      {
+        "period": "Q4_2025",
+        "granularity": "quarterly_summary",
+        "strategy": "d1_persistence",
+        "regime": "ideal",
+        "rev_15m_eur_mw": 10560.229098836124,
+        "rev_60m_eur_mw": 9497.525591181495,
+        "uplift_eur_mw": 1062.703507654629,
+        "uplift_pct": 11.189267114387722,
+        "rev_60m_nonpositive": false,
+        "gross_15m_eur_mw": 10560.229098836124,
+        "gross_60m_eur_mw": 9497.525591181495,
+        "wear_15m_eur_mw": 0.0,
+        "wear_60m_eur_mw": 0.0,
+        "efc_15m": 137.30723319220206,
+        "efc_60m": 130.5697158551618,
+        "days": 92,
+        "steps_15m": 8836,
+        "steps_60m": 2208
+      }
+    ],
+    "non_dst_91d": [
+      {
+        "strategy": "perfect_foresight",
+        "regime": "realistic",
+        "days": 91,
+        "rev_15m_eur_mw": 9583.74,
+        "rev_60m_eur_mw": 7640.45,
+        "uplift_eur_mw": 1943.29,
+        "uplift_pct": 25.43
+      },
+      {
+        "strategy": "perfect_foresight",
+        "regime": "ideal",
+        "days": 91,
+        "rev_15m_eur_mw": 15431.87,
+        "rev_60m_eur_mw": 12976.7,
+        "uplift_eur_mw": 2455.17,
+        "uplift_pct": 18.92
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "realistic",
+        "days": 91,
+        "rev_15m_eur_mw": 4661.07,
+        "rev_60m_eur_mw": 3724.16,
+        "uplift_eur_mw": 936.9,
+        "uplift_pct": 25.16
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "ideal",
+        "days": 91,
+        "rev_15m_eur_mw": 10499.46,
+        "rev_60m_eur_mw": 9429.42,
+        "uplift_eur_mw": 1070.04,
+        "uplift_pct": 11.35
+      }
+    ],
+    "dst_2025_10_26": [
+      {
+        "strategy": "perfect_foresight",
+        "regime": "realistic",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 38.79,
+        "rev_60m_eur_mw": 24.21,
+        "uplift_eur_mw": 14.59
+      },
+      {
+        "strategy": "perfect_foresight",
+        "regime": "ideal",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 88.68,
+        "rev_60m_eur_mw": 70.26,
+        "uplift_eur_mw": 18.42
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "realistic",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 20.0,
+        "rev_60m_eur_mw": 22.67,
+        "uplift_eur_mw": -2.67
+      },
+      {
+        "strategy": "d1_persistence",
+        "regime": "ideal",
+        "date": "2025-10-26",
+        "steps_15m": 100,
+        "steps_60m": 24,
+        "rev_15m_eur_mw": 60.77,
+        "rev_60m_eur_mw": 68.1,
+        "uplift_eur_mw": -7.33
+      }
+    ],
+    "daily_rows_total": 368,
+    "daily_rev_60m_nonpositive_count": 100,
+    "monthly_realistic_summary": [
+      {
+        "period": "2025-10",
+        "strategy": "perfect_foresight",
+        "rev_15m_eur_mw": 5555.14,
+        "rev_60m_eur_mw": 4432.59,
+        "uplift_eur_mw": 1122.55,
+        "uplift_pct": 25.33
+      },
+      {
+        "period": "2025-11",
+        "strategy": "perfect_foresight",
+        "rev_15m_eur_mw": 2776.35,
+        "rev_60m_eur_mw": 2160.4,
+        "uplift_eur_mw": 615.95,
+        "uplift_pct": 28.51
+      },
+      {
+        "period": "2025-12",
+        "strategy": "perfect_foresight",
+        "rev_15m_eur_mw": 1291.04,
+        "rev_60m_eur_mw": 1071.67,
+        "uplift_eur_mw": 219.37,
+        "uplift_pct": 20.47
+      },
+      {
+        "period": "2025-10",
+        "strategy": "d1_persistence",
+        "rev_15m_eur_mw": 3478.71,
+        "rev_60m_eur_mw": 2839.96,
+        "uplift_eur_mw": 638.74,
+        "uplift_pct": 22.49
+      },
+      {
+        "period": "2025-11",
+        "strategy": "d1_persistence",
+        "rev_15m_eur_mw": 1120.81,
+        "rev_60m_eur_mw": 818.97,
+        "uplift_eur_mw": 301.84,
+        "uplift_pct": 36.86
+      },
+      {
+        "period": "2025-12",
+        "strategy": "d1_persistence",
+        "rev_15m_eur_mw": 81.55,
+        "rev_60m_eur_mw": 87.89,
+        "uplift_eur_mw": -6.34,
+        "uplift_pct": -7.22
+      }
+    ]
+  },
+  "de_2024_vs_2025": {
+    "annual": {
+      "2024": {
+        "month": 0,
+        "period": "Annual",
+        "days": 366,
+        "hours": 8784,
+        "mean_price_eur_mwh": 78.51027037795994,
+        "std_price_eur_mwh": 52.726571725359385,
+        "min_price_eur_mwh": -135.45,
+        "max_price_eur_mwh": 936.28,
+        "mean_daily_spread_eur_mwh": 111.20453551912568,
+        "neg_hours": 457,
+        "neg_share_pct": 5.2,
+        "zero_or_neg_hours": 519,
+        "eeg_blocks_ge4h": 57,
+        "eeg_days_ge4h": 56,
+        "eeg_blocks_ge1h": 90,
+        "pf_realistic_net_eur_mw": 49900.88820525656,
+        "pf_ideal_net_eur_mw": 72936.1434540224,
+        "pf_realistic_efc": 391.63593689408407,
+        "pf_ideal_efc": 521.3038807576875
+      },
+      "2025": {
+        "month": 0,
+        "period": "Annual",
+        "days": 365,
+        "hours": 8760,
+        "mean_price_eur_mwh": 89.32262357305936,
+        "std_price_eur_mwh": 52.10010349773072,
+        "min_price_eur_mwh": -250.32,
+        "max_price_eur_mwh": 583.4,
+        "mean_daily_spread_eur_mwh": 124.13242465753426,
+        "neg_hours": 576,
+        "neg_share_pct": 6.58,
+        "zero_or_neg_hours": 654,
+        "eeg_blocks_ge4h": 79,
+        "eeg_days_ge4h": 78,
+        "eeg_blocks_ge1h": 104,
+        "pf_realistic_net_eur_mw": 59763.8293080342,
+        "pf_ideal_net_eur_mw": 82807.56842398162,
+        "pf_realistic_efc": 382.2317524830456,
+        "pf_ideal_efc": 512.5933471420916
+      }
+    },
+    "yoy_highlights": {
+      "neg_hours_delta": 119,
+      "neg_hours_pct_change": 26.04,
+      "eeg_blocks_ge4h_delta": 22,
+      "eeg_blocks_ge4h_pct_change": 38.6,
+      "pf_realistic_delta_eur_mw_yr": 9862.94,
+      "pf_realistic_pct_change": 19.77
+    },
+    "weather_regime_days_2025": {
+      "Normal Low-Vol": 206,
+      "PV Deep Negative": 92,
+      "Winter Dunkelflaute Spike": 67
+    }
+  },
+  "extreme_days_and_failure_regimes": {
+    "best_days": [
+      {
+        "category": "best",
+        "rank": 1,
+        "date": "2025-01-20",
+        "headline": "Winter Dunkelflaute Spike: +1,014 EUR/MW (469 EUR/MWh spread)",
+        "weather_regime": "Winter Dunkelflaute Spike",
+        "season": "Winter",
+        "ens_ewa_net_eur": 1013.69,
+        "ens_ewa_total_value_eur": 854.22,
+        "stochastic_ewa_net_eur": 969.02,
+        "pf_matched_net_eur": 1165.56,
+        "pf_matched_total_value_eur": 869.7,
+        "shortfall_vs_pf_matched_eur": 15.48,
+        "capture_vs_pf_matched_pct": 86.97,
+        "ens_ewa_efc": 1.422,
+        "stochastic_ewa_efc": 1.422,
+        "price_min_eur_mwh": 114.41,
+        "price_max_eur_mwh": 583.4,
+        "price_spread_eur_mwh": 468.99,
+        "neg_price_hours": 0,
+        "solar_mw_mean": 3540.4,
+        "wind_onshore_mw_mean": 3227.3,
+        "wind_offshore_mw_mean": 740.8,
+        "wind_total_mw_mean": 3968.1,
+        "load_forecast_mw_mean": 62685.3,
+        "residual_load_mw_mean": 55176.8,
+        "confidence_score": 51.74,
+        "p90_p10_spread_eur_mwh": 42.29,
+        "expert_std_mean_eur_mwh": 12.61,
+        "ewa_weights": {
+          "lear_short": 0.3793,
+          "lear_long": 0.325,
+          "lgbm": 0.2956
+        },
+        "trader_commentary": "Captured 1,014 EUR/MW net cash (87.0% of matched-SOC PF cash 1,166 EUR; total value incl. terminal SOC delta 854 vs 870 EUR, gap 15 EUR) during a Winter Dunkelflaute Spike session with a 469.0 EUR/MWh intraday spread (114.4 to 583.4 EUR/MWh, 0 negative hours). Mean solar 3,540 MW, wind 3,968 MW, and load 62,685 MW produced 55,177 MW residual load. Deterministic ens_ewa ran 1.42 EFC vs stochastic CVaR80 969 EUR (1.42 EFC) at causal confidence 51.7/100."
+      },
+      {
+        "category": "best",
+        "rank": 2,
+        "date": "2025-09-08",
+        "headline": "Normal Low-Vol: +697 EUR/MW (353 EUR/MWh spread)",
+        "weather_regime": "Normal Low-Vol",
+        "season": "Autumn",
+        "ens_ewa_net_eur": 697.38,
+        "ens_ewa_total_value_eur": 527.58,
+        "stochastic_ewa_net_eur": 697.38,
+        "pf_matched_net_eur": 697.38,
+        "pf_matched_total_value_eur": 527.58,
+        "shortfall_vs_pf_matched_eur": 0.0,
+        "capture_vs_pf_matched_pct": 100.0,
+        "ens_ewa_efc": 1.5,
+        "stochastic_ewa_efc": 1.5,
+        "price_min_eur_mwh": 60.84,
+        "price_max_eur_mwh": 413.66,
+        "price_spread_eur_mwh": 352.82,
+        "neg_price_hours": 0,
+        "solar_mw_mean": 10854.6,
+        "wind_onshore_mw_mean": 7186.7,
+        "wind_offshore_mw_mean": 2814.8,
+        "wind_total_mw_mean": 10001.5,
+        "load_forecast_mw_mean": 54326.9,
+        "residual_load_mw_mean": 33470.8,
+        "confidence_score": 58.51,
+        "p90_p10_spread_eur_mwh": 27.71,
+        "expert_std_mean_eur_mwh": 11.32,
+        "ewa_weights": {
+          "lear_short": 0.2777,
+          "lear_long": 0.3296,
+          "lgbm": 0.3928
+        },
+        "trader_commentary": "Captured 697 EUR/MW net cash (100.0% of matched-SOC PF cash 697 EUR; total value incl. terminal SOC delta 528 vs 528 EUR, gap 0 EUR) during a Normal Low-Vol session with a 352.8 EUR/MWh intraday spread (60.8 to 413.7 EUR/MWh, 0 negative hours). Mean solar 10,855 MW, wind 10,001 MW, and load 54,327 MW produced 33,471 MW residual load. Deterministic ens_ewa ran 1.50 EFC vs stochastic CVaR80 697 EUR (1.50 EFC) at causal confidence 58.5/100."
+      },
+      {
+        "category": "best",
+        "rank": 3,
+        "date": "2025-07-01",
+        "headline": "Normal Low-Vol: +675 EUR/MW (434 EUR/MWh spread)",
+        "weather_regime": "Normal Low-Vol",
+        "season": "Summer",
+        "ens_ewa_net_eur": 674.96,
+        "ens_ewa_total_value_eur": 674.96,
+        "stochastic_ewa_net_eur": 674.96,
+        "pf_matched_net_eur": 685.85,
+        "pf_matched_total_value_eur": 685.85,
+        "shortfall_vs_pf_matched_eur": 10.89,
+        "capture_vs_pf_matched_pct": 98.41,
+        "ens_ewa_efc": 0.922,
+        "stochastic_ewa_efc": 0.922,
+        "price_min_eur_mwh": 42.47,
+        "price_max_eur_mwh": 476.19,
+        "price_spread_eur_mwh": 433.72,
+        "neg_price_hours": 0,
+        "solar_mw_mean": 17950.0,
+        "wind_onshore_mw_mean": 5155.8,
+        "wind_offshore_mw_mean": 1404.0,
+        "wind_total_mw_mean": 6559.8,
+        "load_forecast_mw_mean": 54011.2,
+        "residual_load_mw_mean": 29501.3,
+        "confidence_score": 54.49,
+        "p90_p10_spread_eur_mwh": 33.76,
+        "expert_std_mean_eur_mwh": 12.89,
+        "ewa_weights": {
+          "lear_short": 0.3683,
+          "lear_long": 0.3765,
+          "lgbm": 0.2553
+        },
+        "trader_commentary": "Captured 675 EUR/MW net cash (98.4% of matched-SOC PF cash 686 EUR; total value incl. terminal SOC delta 675 vs 686 EUR, gap 11 EUR) during a Normal Low-Vol session with a 433.7 EUR/MWh intraday spread (42.5 to 476.2 EUR/MWh, 0 negative hours). Mean solar 17,950 MW, wind 6,560 MW, and load 54,011 MW produced 29,501 MW residual load. Deterministic ens_ewa ran 0.92 EFC vs stochastic CVaR80 675 EUR (0.92 EFC) at causal confidence 54.5/100."
+      }
+    ],
+    "worst_failure_days": [
+      {
+        "category": "worst_failure",
+        "rank": 1,
+        "date": "2025-12-03",
+        "headline": "Shortfall 96 EUR/MW vs matched PF (Winter Dunkelflaute Spike)",
+        "weather_regime": "Winter Dunkelflaute Spike",
+        "season": "Winter",
+        "ens_ewa_net_eur": 232.21,
+        "ens_ewa_total_value_eur": 232.21,
+        "stochastic_ewa_net_eur": 319.29,
+        "pf_matched_net_eur": 328.04,
+        "pf_matched_total_value_eur": 328.04,
+        "shortfall_vs_pf_matched_eur": 95.83,
+        "capture_vs_pf_matched_pct": 70.79,
+        "ens_ewa_efc": 0.922,
+        "stochastic_ewa_efc": 0.922,
+        "price_min_eur_mwh": 89.07,
+        "price_max_eur_mwh": 308.35,
+        "price_spread_eur_mwh": 219.28,
+        "neg_price_hours": 0,
+        "solar_mw_mean": 1804.3,
+        "wind_onshore_mw_mean": 3773.7,
+        "wind_offshore_mw_mean": 1257.2,
+        "wind_total_mw_mean": 5030.9,
+        "load_forecast_mw_mean": 63066.4,
+        "residual_load_mw_mean": 56231.3,
+        "confidence_score": 54.62,
+        "p90_p10_spread_eur_mwh": 31.37,
+        "expert_std_mean_eur_mwh": 13.69,
+        "ewa_weights": {
+          "lear_short": 0.2806,
+          "lear_long": 0.4645,
+          "lgbm": 0.2548
+        },
+        "trader_commentary": "Left 96 EUR/MW total value (incl. terminal SOC delta) on the table vs matched-SOC PF (232 vs 328 EUR; cash net 232 vs 328 EUR, efc=0.92) on a Winter Dunkelflaute Spike day spanning 89.1 to 308.4 EUR/MWh (spread 219.3 EUR/MWh, 0 negative hours). Fundamentals averaged solar 1,804 MW, wind 5,031 MW, load 63,066 MW (residual 56,231 MW). Causal uncertainty flagged P90-P10 width 31.4 EUR/MWh and expert disagreement std 13.7 EUR/MWh (confidence 54.6/100); CVaR80 stochastic_ewa delivered 319 EUR cash at 0.92 EFC."
+      },
+      {
+        "category": "worst_failure",
+        "rank": 2,
+        "date": "2025-11-26",
+        "headline": "Shortfall 78 EUR/MW vs matched PF (Winter Dunkelflaute Spike)",
+        "weather_regime": "Winter Dunkelflaute Spike",
+        "season": "Autumn",
+        "ens_ewa_net_eur": 65.78,
+        "ens_ewa_total_value_eur": 300.37,
+        "stochastic_ewa_net_eur": 54.3,
+        "pf_matched_net_eur": 124.41,
+        "pf_matched_total_value_eur": 378.85,
+        "shortfall_vs_pf_matched_eur": 78.48,
+        "capture_vs_pf_matched_pct": 52.88,
+        "ens_ewa_efc": 0.922,
+        "stochastic_ewa_efc": 0.922,
+        "price_min_eur_mwh": 88.33,
+        "price_max_eur_mwh": 294.61,
+        "price_spread_eur_mwh": 206.29,
+        "neg_price_hours": 0,
+        "solar_mw_mean": 1389.5,
+        "wind_onshore_mw_mean": 4915.5,
+        "wind_offshore_mw_mean": 661.3,
+        "wind_total_mw_mean": 5576.8,
+        "load_forecast_mw_mean": 63265.6,
+        "residual_load_mw_mean": 56299.3,
+        "confidence_score": 31.31,
+        "p90_p10_spread_eur_mwh": 32.38,
+        "expert_std_mean_eur_mwh": 55.85,
+        "ewa_weights": {
+          "lear_short": 0.2369,
+          "lear_long": 0.3968,
+          "lgbm": 0.3663
+        },
+        "trader_commentary": "Left 78 EUR/MW total value (incl. terminal SOC delta) on the table vs matched-SOC PF (300 vs 379 EUR; cash net 66 vs 124 EUR, efc=0.92) on a Winter Dunkelflaute Spike day spanning 88.3 to 294.6 EUR/MWh (spread 206.3 EUR/MWh, 0 negative hours). Fundamentals averaged solar 1,390 MW, wind 5,577 MW, load 63,266 MW (residual 56,299 MW). Causal uncertainty flagged P90-P10 width 32.4 EUR/MWh and expert disagreement std 55.8 EUR/MWh (confidence 31.3/100); CVaR80 stochastic_ewa delivered 54 EUR cash at 0.92 EFC."
+      },
+      {
+        "category": "worst_failure",
+        "rank": 3,
+        "date": "2025-09-19",
+        "headline": "Shortfall 75 EUR/MW vs matched PF (Normal Low-Vol)",
+        "weather_regime": "Normal Low-Vol",
+        "season": "Autumn",
+        "ens_ewa_net_eur": 552.4,
+        "ens_ewa_total_value_eur": 552.4,
+        "stochastic_ewa_net_eur": 552.64,
+        "pf_matched_net_eur": 627.51,
+        "pf_matched_total_value_eur": 627.51,
+        "shortfall_vs_pf_matched_eur": 75.11,
+        "capture_vs_pf_matched_pct": 88.03,
+        "ens_ewa_efc": 1.5,
+        "stochastic_ewa_efc": 1.5,
+        "price_min_eur_mwh": 0.0,
+        "price_max_eur_mwh": 409.24,
+        "price_spread_eur_mwh": 409.24,
+        "neg_price_hours": 0,
+        "solar_mw_mean": 13266.8,
+        "wind_onshore_mw_mean": 10772.7,
+        "wind_offshore_mw_mean": 4609.8,
+        "wind_total_mw_mean": 15382.5,
+        "load_forecast_mw_mean": 55384.6,
+        "residual_load_mw_mean": 26735.3,
+        "confidence_score": 59.14,
+        "p90_p10_spread_eur_mwh": 30.44,
+        "expert_std_mean_eur_mwh": 9.69,
+        "ewa_weights": {
+          "lear_short": 0.2059,
+          "lear_long": 0.359,
+          "lgbm": 0.435
+        },
+        "trader_commentary": "Left 75 EUR/MW total value (incl. terminal SOC delta) on the table vs matched-SOC PF (552 vs 628 EUR; cash net 552 vs 628 EUR, efc=1.50) on a Normal Low-Vol day spanning 0.0 to 409.2 EUR/MWh (spread 409.2 EUR/MWh, 0 negative hours). Fundamentals averaged solar 13,267 MW, wind 15,382 MW, load 55,385 MW (residual 26,735 MW). Causal uncertainty flagged P90-P10 width 30.4 EUR/MWh and expert disagreement std 9.7 EUR/MWh (confidence 59.1/100); CVaR80 stochastic_ewa delivered 553 EUR cash at 1.50 EFC."
+      }
+    ],
+    "dec_03_2025_cvar80_reconciliation": {
+      "date": "2025-12-03",
+      "ens_ewa_net_cash_eur": 232.21,
+      "stochastic_ewa_net_cash_eur": 319.29,
+      "delta_net_cash_eur": 87.08,
+      "ens_ewa_total_value_eur": 232.21,
+      "stochastic_ewa_total_value_eur": 226.32,
+      "delta_total_value_eur": -5.89
+    },
+    "weather_regime_capture_realistic_pct": {
+      "Normal Low-Vol": {
+        "perfect_foresight": 100.0,
+        "rule_quantile": 29.91,
+        "naive": 69.65,
+        "lear_vanilla": 90.42,
+        "lear_short": 83.38,
+        "lear_long": 91.22,
+        "lgbm": 91.23,
+        "ens_equal": 93.01,
+        "ens_ewa": 94.63,
+        "stochastic_ewa": 92.42
+      },
+      "PV Deep Negative": {
+        "perfect_foresight": 100.0,
+        "rule_quantile": 55.34,
+        "naive": 92.59,
+        "lear_vanilla": 96.89,
+        "lear_short": 96.89,
+        "lear_long": 95.72,
+        "lgbm": 95.84,
+        "ens_equal": 98.96,
+        "ens_ewa": 98.38,
+        "stochastic_ewa": 98.68
+      },
+      "Winter Dunkelflaute Spike": {
+        "perfect_foresight": 100.0,
+        "rule_quantile": 28.19,
+        "naive": 81.76,
+        "lear_vanilla": 90.06,
+        "lear_short": 82.18,
+        "lear_long": 89.01,
+        "lgbm": 91.92,
+        "ens_equal": 90.14,
+        "ens_ewa": 88.19,
+        "stochastic_ewa": 88.07
+      }
+    },
+    "failure_flag_counts_realistic_of_21_slices": {
+      "ens_equal": 0,
+      "ens_ewa": 0,
+      "lear_long": 0,
+      "lear_short": 2,
+      "lear_vanilla": 1,
+      "lgbm": 0,
+      "naive": 5,
+      "perfect_foresight": 0,
+      "rule_quantile": 21,
+      "stochastic_ewa": 0
+    },
+    "failure_rule": "capture_rate_vs_pf < 0.65 OR net_eur < rule_quantile_net_eur"
+  },
+  "equation_anchors": {
+    "asinh_median_scaler": {
+      "location": "src/de_bess/models/lear.py:50-93",
+      "description": "Median/MAD arcsinh variance-stabilizing scaler with std->1.0 zero-MAD fallback"
+    },
+    "lear_design_matrix": {
+      "location": "src/de_bess/models/lear.py:146-205",
+      "description": "Lago et al. (2021) LEAR lag layout: D-1/D-2/D-3/D-7 prices, D-1/D-7/D exogenous, 7 weekday indicators"
+    },
+    "lear_fit_lars_ic_and_cv": {
+      "location": "src/de_bess/models/lear.py:322-375",
+      "description": "Direct LassoLarsIC (n > p+1) and leak-free causal TimeSeriesSplit lasso_path CV (p >= n)"
+    },
+    "lgbm_mlforecast_rolling": {
+      "location": "src/de_bess/models/lgbm_mlf.py:91-194",
+      "description": "Weekly retrained MLForecast + LightGBM with strictly causal <= D-1 lag frame"
+    },
+    "online_ewa_weights": {
+      "location": "src/de_bess/models/ensemble.py:78-154",
+      "description": "Causal trailing-30d Online EWA (eta=0.2, shrinkage=0.15) over [lear_short, lear_long, lgbm]"
+    },
+    "confidence_score_and_scenarios": {
+      "location": "src/de_bess/models/ensemble.py:157-202",
+      "description": "Bounded [0, 100] causal Confidence Score and SHA-256 day-seeded 20-scenario sampling"
+    },
+    "multivariate_dm_test": {
+      "location": "src/de_bess/models/ensemble.py:396-439",
+      "description": "One-sided daily multivariate Diebold-Mariano test (norm=1 MAE, norm=2 MSE)"
+    },
+    "deterministic_bess_milp": {
+      "location": "src/de_bess/optimization/milp.py:110-232",
+      "description": "Persistent Pyomo + AppsiHighs deterministic rolling/daily_reset MILP with binary exclusivity"
+    },
+    "stochastic_cvar80_milp": {
+      "location": "src/de_bess/optimization/milp.py:235-389",
+      "description": "20-scenario first-stage locked Rockafellar-Uryasev CVaR80 stochastic MILP (alpha=0.80, beta=0.50)"
+    },
+    "rule_quantile_baseline": {
+      "location": "src/de_bess/optimization/milp.py:392-495",
+      "description": "Causal <= D-1 7-day P20/P80 threshold baseline with daily_reset catch-up"
+    },
+    "matched_soc_dominance_audit": {
+      "location": "src/de_bess/optimization/milp.py:625-686",
+      "description": "Per-day matched-soc_init exact tie_breaker=0.0 PF ceiling dominance audit"
+    },
+    "eeg51_negative_price_audit": {
+      "location": "src/de_bess/data/cleaning.py:497-545",
+      "description": "Negative-price hours and consecutive >= 4h / 3h / 2h / 1h block audit (EEG §51)"
+    },
+    "q4_15m_uplift_and_nonpos_guard": {
+      "location": "src/de_bess/pipeline.py:241-407",
+      "description": "Q4 2025 15m vs 60m comparison (incl. 100-quarter DST day) and non-positive denominator guard"
+    },
+    "oos_lock_sha256_guard": {
+      "location": "src/de_bess/config.py:80-113",
+      "description": "Canonical JSON SHA-256 lock verification aborting on hyperparameter drift"
+    }
+  },
+  "adrs": [
+    {
+      "id": "ADR-001",
+      "title": "Clean-Room MIT LEAR Implementation (avoiding epftoolbox AGPL-3.0 headers)"
+    },
+    {
+      "id": "ADR-002",
+      "title": "Dual Dependency Isolation (5-pkg web app vs 12-pkg offline pipeline; pandas==2.3.3)"
+    },
+    {
+      "id": "ADR-003",
+      "title": "ENTSO-E Native 15-Minute MTU Handling & SMARD.de Fallback Policy"
+    },
+    {
+      "id": "ADR-004",
+      "title": "Secret-Handling, Redirect Allowlist & Local-Only Repo Hygiene"
+    },
+    {
+      "id": "ADR-005",
+      "title": "ENTSO-E DST Fall-Back Midnight Missing-Hour Quirk & Batched Checkpoint Ingestion"
+    },
+    {
+      "id": "ADR-006",
+      "title": "Clean-Room Forecasting Arena, LEAR Vectorized CV & 2024 OOS Lock Design"
+    },
+    {
+      "id": "ADR-007",
+      "title": "Persistent AppsiHighs, First-Stage Locked CVaR80, Matched-SOC Dominance & Q4 15m Guards"
+    },
+    {
+      "id": "ADR-008",
+      "title": "5-Page Streamlit Cockpit Isolation, XSS Escaping, float64 Keys & Real-Chrome QA"
+    }
+  ],
+  "known_limitations": [
+    "Pure DA-only arbitrage scope excludes IDC/IDA1-3, FCR/aFRR capacity and energy (~100k-250k EUR/MW/yr indicative gross multi-market German 2h BESS context), grid charges, taxes, and bid-ask slippage.",
+    "Price-taker fixed 1 MW / 2 MWh schedule ignores EPEX SPOT step/block limit order curves, order-book depth, and future fleet cannibalization / market reflexivity.",
+    "Locked 2024 LightGBM Candidate 3 selected num_leaves=63 at the upper edge of the 6-candidate grid ({15, 31, 63}); deliberately left untuned after OOS lock freeze.",
+    "Multivariate DM tests use Lago et al. (2021) unadjusted daily loss variance (ddof=0); borderline norm=1 lear_vanilla vs lear_long (p=0.0260, norm=2 p=0.4439) lacks Newey-West/HAC adjustment.",
+    "Rolling terminal value v_end uses raw <= D-1 7-day mean DA price (unadjusted by eta_dis), applied uniformly across all rolling strategies and matched-SOC PF benchmarks.",
+    "Q4 2025 DST fall-back day (2025-10-26) compares 100 native 15-min quarters (25h) against 24h averaged hourly prices (+/-0.04 to +/-0.23 pp impact on Q4 uplift).",
+    "sMAPE breaks down near zero / negative prices (139.49% on negative hours, 161.26% when |price| < 10 EUR/MWh vs 11.54% when price >= 20 EUR/MWh)."
+  ],
+  "benchmarks_de": {
+    "unit": "EUR/MW/year",
+    "asset_profile": "1 MW / 2 MWh (2-hour duration) standalone grid-scale BESS, DE-LU",
+    "note": "Public commentary from European BESS market observers (e.g., Modo Energy public research, Enspired market briefs, and regelleistung.net auction structure) emphasizes that pure Day-Ahead (DA) arbitrage captures only part of a German commercial battery's total revenue stack. Real-world optimized portfolios co-optimize across DA, Continuous Intraday (IDC), Intraday Auctions (IDA1-IDA3), and balancing reserves (FCR, aFRR capacity, aFRR energy).\n",
+    "revenue_stack_context": {
+      "da_only_arbitrage": {
+        "label": "Pure DA arbitrage (this repo's scope)",
+        "indicative_range": true,
+        "notes": "Single-market Day-Ahead spot arbitrage modeled on ENTSO-E DE-LU prices. Excludes intraday re-trading, FCR/aFRR capacity payments, aFRR energy activation, network charges, and bid-ask / order-book slippage.\n"
+      },
+      "full_stack_reference": {
+        "label": "Multi-market German 2h BESS stack (indicative public context)",
+        "indicative_range": true,
+        "low_eur_mw_yr": 100000,
+        "high_eur_mw_yr": 250000,
+        "notes": "Broad illustrative order-of-magnitude band for actively optimized German 2h BESS combining FCR/aFRR capacity, aFRR energy, DA, and IDC during recent high-volatility years (order of ~100k-250k EUR/MW/year gross depending on year, pre-qualification, and reserve pricing; NOT an exact single-year figure and NOT directly comparable to net-of-degradation DA-only results).\n"
+      },
+      "sources": [
+        {
+          "name": "ENTSO-E Transparency Platform (DE-LU)",
+          "url": "https://transparency.entsoe.eu/",
+          "role": "Primary DA price, load forecast, and wind/solar forecast source"
+        },
+        {
+          "name": "regelleistung.net (German TSOs)",
+          "url": "https://www.regelleistung.net/",
+          "role": "Official FCR, aFRR, and mFRR auction platform (excluded from DA-only scope)"
+        },
+        {
+          "name": "Modo Energy public European BESS commentary",
+          "url": "https://modoenergy.com/",
+          "role": "Public qualitative context on European 2h BESS multi-market revenue stacking"
+        },
+        {
+          "name": "Enspired public battery optimization commentary",
+          "url": "https://www.enspired-trading.com/",
+          "role": "Public qualitative context on DE-LU DA + IDC + ancillary co-optimization"
+        }
+      ]
+    }
+  },
+  "artifacts_inventory": {
+    "storage_budget_limit_bytes": 10485760,
+    "data_processed_total_bytes": 4941207,
+    "data_processed_total_mb": 4.7123,
+    "data_processed_files": {
+      "annual_performance_de.parquet": {
+        "bytes": 18660,
+        "nan_count": 0,
+        "rows": 40,
+        "columns": 24
+      },
+      "cycling_frontier_de.parquet": {
+        "bytes": 10888,
+        "nan_count": 0,
+        "rows": 60,
+        "columns": 11
+      },
+      "daily_dispatch_2025_de.parquet": {
+        "bytes": 569345,
+        "nan_count": 0,
+        "rows": 14600,
+        "columns": 29
+      },
+      "de_2024_vs_2025.parquet": {
+        "bytes": 15712,
+        "nan_count": 0,
+        "rows": 26,
+        "columns": 20
+      },
+      "dm_matrix_de.parquet": {
+        "bytes": 4895,
+        "nan_count": 0,
+        "rows": 98,
+        "columns": 5
+      },
+      "ewa_weights_de.parquet": {
+        "bytes": 36241,
+        "nan_count": 0,
+        "rows": 365,
+        "columns": 10
+      },
+      "failure_matrix_de.parquet": {
+        "bytes": 15939,
+        "nan_count": 0,
+        "rows": 420,
+        "columns": 12
+      },
+      "forecasts_de.parquet": {
+        "bytes": 967142,
+        "nan_count": 0,
+        "rows": 8760,
+        "columns": 19
+      },
+      "hourly_dispatch_2025_de.parquet": {
+        "bytes": 1347876,
+        "nan_count": 0,
+        "rows": 87600,
+        "columns": 18
+      },
+      "hypotheses_verdicts.parquet": {
+        "bytes": 7260,
+        "nan_count": 0,
+        "rows": 5,
+        "columns": 9
+      },
+      "kpis_summary.json": {
+        "bytes": 14592,
+        "nan_count": 0
+      },
+      "panel_de.parquet": {
+        "bytes": 1701216,
+        "nan_count": 0,
+        "rows": 26304,
+        "columns": 21
+      },
+      "prices_15m_q4_2025_de.parquet": {
+        "bytes": 188658,
+        "nan_count": 0,
+        "rows": 8836,
+        "columns": 7
+      },
+      "q4_15m_uplift_de.parquet": {
+        "bytes": 32394,
+        "nan_count": 0,
+        "rows": 384,
+        "columns": 18
+      },
+      "trader_postmortems_de.json": {
+        "bytes": 10389,
+        "nan_count": 0
+      }
+    },
+    "screenshots": {
+      "daily_uncertainty.png": {
+        "bytes": 293882,
+        "width_px": 1440,
+        "height_px": 1755
+      },
+      "german_dynamics.png": {
+        "bytes": 506821,
+        "width_px": 1440,
+        "height_px": 3062
+      },
+      "home.png": {
+        "bytes": 517577,
+        "width_px": 1440,
+        "height_px": 2463
+      },
+      "model_arena.png": {
+        "bytes": 639303,
+        "width_px": 1440,
+        "height_px": 3271
+      },
+      "trader_notes.png": {
+        "bytes": 1028177,
+        "width_px": 1440,
+        "height_px": 4039
+      }
+    },
+    "dependency_isolation": {
+      "pyproject_dependencies_count": 0,
+      "web_requirements_file": "requirements.txt",
+      "web_packages": [
+        "numpy",
+        "pandas",
+        "plotly",
+        "pyarrow",
+        "streamlit"
+      ],
+      "pipeline_requirements_file": "requirements-pipeline.txt",
+      "pipeline_packages_count": 12
+    }
+  }
+}

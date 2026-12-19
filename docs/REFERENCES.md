@@ -13,6 +13,8 @@
 
 1. **Lago, J., Marcjasz, G., De Schutter, B., & Weron, R. (2021).** *Forecasting day-ahead electricity prices: A review of state-of-the-art algorithms, best practices and an open-access benchmark.* Applied Energy, 293, 116983. DOI: `https://doi.org/10.1016/j.apenergy.2021.116983`
 2. **Lago et al. (2021) Open-Access Dataset (`DE.csv`).** Zenodo Record `4624805`: `https://zenodo.org/records/4624805/files/DE.csv` (DOI: `10.5281/zenodo.4624805`). Cached strictly in gitignored `data/raw/zenodo_DE.csv` for Task 1 clean-room LEAR verification.
+3. **Rockafellar, R. T., & Uryasev, S. (2000).** *Optimization of conditional value-at-risk.* The Journal of Risk, 2(3), 21–41. DOI: `https://doi.org/10.21314/JOR.2000.038` — Linear programming representation of CVaR used in `StochasticCVaRSolver` (`src/de_bess/optimization/milp.py`).
+4. **Cesa-Bianchi, N., & Lugosi, G. (2006).** *Prediction, Learning, and Games.* Cambridge University Press. ISBN: `978-0-521-84108-5`, DOI: `https://doi.org/10.1017/CBO9780511546921` — Theoretical foundation for the exponentially weighted average (EWA) online forecaster (`src/de_bess/models/ensemble.py`).
 
 ## Market Data & Regulatory Context
 
