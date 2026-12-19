@@ -300,7 +300,7 @@ class LEARModel:
             med_h = float(fy.median_[hour_idx])
             y_mean = float(np.mean(y_tr_h))
             if x_tr_c is None or x_va_c is None or np.std(y_tr_h) <= 1e-12:
-                pred_const = np.sinh(np.clip(y_mean, -20.0, 20.0)) * scale_h + med_h
+                pred_const = np.sinh(np.clip(y_mean, -fy.clip_sinh, fy.clip_sinh)) * scale_h + med_h
                 fold_mse += float(np.mean((y_va_h - pred_const) ** 2))
                 valid_folds += 1
                 continue
@@ -312,7 +312,7 @@ class LEARModel:
                 tol=1e-3,
             )
             preds_sc = x_va_c @ coefs + y_mean
-            preds_orig = np.sinh(np.clip(preds_sc, -20.0, 20.0)) * scale_h + med_h
+            preds_orig = np.sinh(np.clip(preds_sc, -fy.clip_sinh, fy.clip_sinh)) * scale_h + med_h
             fold_mse += np.mean((y_va_h[:, None] - preds_orig) ** 2, axis=0)
             valid_folds += 1
         if valid_folds == 0:

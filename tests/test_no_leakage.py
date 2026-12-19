@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
+import re
 
 import numpy as np
 import pandas as pd
@@ -12,8 +15,10 @@ from de_bess.config import (
     REPO_ROOT,
     compute_oos_lock_hash,
     load_config,
+    oos_lock_payload,
     verify_oos_lock,
 )
+from de_bess.models.arena import run_forecasting_arena
 from de_bess.models.ensemble import (
     EXPERT_MODELS,
     MODEL_NAMES,
@@ -83,13 +88,14 @@ def _make_synthetic_panel(n_days: int = 120, start: str = "2024-01-01", seed: in
 def _run_synthetic_arena_slice(
     panel: pd.DataFrame,
     eval_dates: pd.DatetimeIndex,
+    offset_days: int = 25,
     lear_short_window: int = 35,
     lear_long_window: int = 70,
     lear_vanilla_window: int = 70,
 ) -> dict[str, object]:
     """Run all 7 models, EWA weights, quantiles, confidence score, and 20 scenarios causally."""
-    # 25 prior days (> 20 scenarios) ending strictly at eval_dates[-1]
-    hist_dates = pd.date_range(eval_dates[0] - pd.Timedelta(days=25), eval_dates[-1], freq="D")
+    # offset_days prior days (> 20 scenarios) ending strictly at eval_dates[-1]
+    hist_dates = pd.date_range(eval_dates[0] - pd.Timedelta(days=offset_days), eval_dates[-1], freq="D")
 
     naive_df = predict_weekly_naive(panel, eval_dates)
     lear_preds: dict[str, pd.DataFrame] = {}
@@ -187,20 +193,35 @@ def _run_synthetic_arena_slice(
     }
 
 
-def test_zero_leakage_all_7_models_ewa_quantiles_and_scenarios() -> None:
+@pytest.mark.parametrize(
+    ("target_str", "offset_days", "expected_naive_lag", "expect_lgbm_anchor"),
+    [
+        ("2024-04-20", 25, 7, False),  # Saturday (lag=7), non-anchor offset 25
+        ("2024-04-23", 28, 1, True),   # Tuesday (lag=1), exact lgbm retrain anchor (28 % 7 == 0)
+    ],
+)
+def test_zero_leakage_all_7_models_ewa_quantiles_and_scenarios(
+    target_str: str,
+    offset_days: int,
+    expected_naive_lag: int,
+    expect_lgbm_anchor: bool,
+) -> None:
     """Mutating day D's realized price must change ALL outputs for day D by strictly 0.0."""
     panel = _make_synthetic_panel(n_days=120, start="2024-01-01", seed=11)
-    target_day = pd.Timestamp("2024-04-20")
+    target_day = pd.Timestamp(target_str)
+    actual_lag = 7 if int(target_day.day_of_week) in (0, 5, 6) else 1
+    assert actual_lag == expected_naive_lag
+    assert (offset_days % 7 == 0) is expect_lgbm_anchor
     eval_dates = pd.DatetimeIndex([target_day])
 
-    base = _run_synthetic_arena_slice(panel, eval_dates)
+    base = _run_synthetic_arena_slice(panel, eval_dates, offset_days=offset_days)
 
     mutated = panel.copy()
     mask_d = mutated["timestamp_de"].dt.normalize() == target_day
     assert int(mask_d.sum()) == 24
     mutated.loc[mask_d, "price_da_eur_mwh"] += 500.0
 
-    pert = _run_synthetic_arena_slice(mutated, eval_dates)
+    pert = _run_synthetic_arena_slice(mutated, eval_dates, offset_days=offset_days)
 
     fc_base: pd.DataFrame = base["forecasts"]  # type: ignore[assignment]
     fc_pert: pd.DataFrame = pert["forecasts"]  # type: ignore[assignment]
@@ -221,6 +242,106 @@ def test_zero_leakage_all_7_models_ewa_quantiles_and_scenarios() -> None:
     key = target_day.strftime("%Y-%m-%d")
     assert sc_base[key].shape == (20, 24)
     assert np.max(np.abs(sc_base[key] - sc_pert[key])) == 0.0
+
+
+def test_run_forecasting_arena_wiring_and_zero_leakage() -> None:
+    """Exercise run_forecasting_arena(..., save_outputs=False) directly with day-D mutation & warm-start guard."""
+    panel = _make_synthetic_panel(n_days=97, start="2024-10-01", seed=23)  # through 2025-01-05
+    cfg = copy.deepcopy(load_config())
+    cfg["forecasting"]["lear_vanilla_days"] = 35
+    cfg["forecasting"]["lear_short_days"] = 21
+    cfg["forecasting"]["lear_long_days"] = 35
+    cfg["forecasting"]["ewa_window_days"] = 15
+    cfg["forecasting"]["residual_window_days"] = 25
+    cfg["forecasting"]["lgbm_params"]["n_estimators"] = 20
+    cfg["forecasting"]["lgbm_params"]["num_leaves"] = 15
+    cfg["forecasting"]["lgbm_params"]["min_child_samples"] = 10
+    cfg["oos_lock"]["status"] = "frozen_2024_oos"
+    cfg["oos_lock"]["sha256"] = compute_oos_lock_hash(cfg)
+
+    warm_slice = panel.loc[
+        (panel["timestamp_de"] >= pd.Timestamp("2024-12-01"))
+        & (panel["timestamp_de"] <= pd.Timestamp("2024-12-31 23:00:00")),
+        ["timestamp_de", "date", "year", "month", "day_of_week", "hour", "price_da_eur_mwh"],
+    ].copy()
+    for i, col in enumerate(MODEL_NAMES):
+        warm_slice[col] = warm_slice["price_da_eur_mwh"] + (i - 3) * 1.5
+    warm_slice["expert_std"] = 3.0
+
+    # Trailing warm-start gap must fail loudly
+    gapped_warm = warm_slice.loc[warm_slice["date"] != "2024-12-30"].copy()
+    with pytest.raises(ValueError, match="contiguous 24h trailing days"):
+        run_forecasting_arena(
+            panel,
+            cfg,
+            forecasts_2024_df=gapped_warm,
+            max_workers=2,
+            save_outputs=False,
+            eval_dates=[pd.Timestamp("2025-01-01")],
+        )
+
+    # 2025-01-01 (Wed, lgbm retrain anchor) and 2025-01-02 (Thu, lag=1 for naive)
+    eval_dates = [pd.Timestamp("2025-01-01"), pd.Timestamp("2025-01-02")]
+    base = run_forecasting_arena(
+        panel, cfg, forecasts_2024_df=warm_slice, max_workers=2, save_outputs=False, eval_dates=eval_dates
+    )
+    mutated = panel.copy()
+    mutated.loc[mutated["date"] == "2025-01-01", "price_da_eur_mwh"] += 500.0
+    pert = run_forecasting_arena(
+        mutated, cfg, forecasts_2024_df=warm_slice, max_workers=2, save_outputs=False, eval_dates=eval_dates
+    )
+
+    fc_b = base["forecasts_2025"].query("date == '2025-01-01'").reset_index(drop=True)
+    fc_p = pert["forecasts_2025"].query("date == '2025-01-01'").reset_index(drop=True)
+    for col in (*MODEL_NAMES, "expert_std", "p10_eur_mwh", "p50_eur_mwh", "p90_eur_mwh", "confidence_score"):
+        assert np.max(np.abs(fc_b[col].to_numpy() - fc_p[col].to_numpy())) == 0.0
+
+    ew_b = base["ewa_weights_2025"].query("date == '2025-01-01'").reset_index(drop=True)
+    ew_p = pert["ewa_weights_2025"].query("date == '2025-01-01'").reset_index(drop=True)
+    for col in ("w_lear_short", "w_lear_long", "w_lgbm"):
+        assert np.max(np.abs(ew_b[col].to_numpy() - ew_p[col].to_numpy())) == 0.0
+
+    assert base["scenarios_2025"]["2025-01-01"].shape == (20, 24)
+    assert np.max(np.abs(base["scenarios_2025"]["2025-01-01"] - pert["scenarios_2025"]["2025-01-01"])) == 0.0
+
+    # Non-vacuity: day D+1 (Thursday, lag=1) naive MUST reflect the +500 mutation on day D
+    fc_b_next = base["forecasts_2025"].query("date == '2025-01-02'")["naive"].to_numpy()
+    fc_p_next = pert["forecasts_2025"].query("date == '2025-01-02'")["naive"].to_numpy()
+    np.testing.assert_allclose(fc_p_next - fc_b_next, 500.0, atol=1e-12)
+
+
+def test_ensemble_input_guards() -> None:
+    """Reject misordered quantiles, duplicate timestamps, and non-0..23 daily hour grids."""
+    ts = pd.date_range("2025-01-01", periods=48, freq="h")
+    df = pd.DataFrame(
+        {
+            "timestamp_de": ts,
+            "price_da_eur_mwh": np.linspace(50.0, 97.0, 48),
+            "lear_short": np.linspace(51.0, 98.0, 48),
+            "lear_long": np.linspace(49.0, 96.0, 48),
+            "lgbm": np.linspace(50.5, 97.5, 48),
+            "ens_ewa": np.linspace(50.0, 97.0, 48),
+            "expert_std": np.full(48, 1.5),
+        }
+    )
+    eval_day = [pd.Timestamp("2025-01-02")]
+
+    with pytest.raises(ValueError, match="strictly ordered quantiles"):
+        compute_residual_uncertainty(df, eval_dates=eval_day, quantiles=(0.90, 0.50, 0.10))
+
+    dup_df = pd.concat([df, df.iloc[[0]]], ignore_index=True)
+    with pytest.raises(ValueError, match="duplicate timestamps"):
+        compute_online_ewa_weights(dup_df, eval_dates=eval_day)
+    with pytest.raises(ValueError, match="duplicate timestamps"):
+        compute_residual_uncertainty(dup_df, eval_dates=eval_day)
+
+    # Shifted hour (starts at 01:00 and wraps 00:00 of next day -> 24 rows for day 1 missing hour 0)
+    bad_hr_df = df.copy()
+    bad_hr_df.loc[bad_hr_df.index == 0, "timestamp_de"] = pd.Timestamp("2025-01-01 23:30:00")
+    with pytest.raises(ValueError, match="0\\.\\.23"):
+        compute_online_ewa_weights(bad_hr_df, eval_dates=eval_day)
+    with pytest.raises(ValueError, match="0\\.\\.23"):
+        compute_residual_uncertainty(bad_hr_df, eval_dates=eval_day)
 
 
 def test_weekly_naive_rule_exact_efp_lags() -> None:
@@ -330,10 +451,30 @@ def test_oos_lock_sha256_integrity() -> None:
         with pytest.raises(ValueError, match="OOS lock"):
             verify_oos_lock(tampered)
 
-    # Lock doc must NOT contain 2025 out-of-sample metrics
+    # Parse fenced JSON payload from docs/OOS_LOCK.md and verify canonical SHA-256 matches config.yaml
     lock_doc = (REPO_ROOT / cfg["oos_lock"]["lock_doc"]).read_text(encoding="utf-8")
     assert digest in lock_doc
     assert "frozen_2024_oos" in lock_doc
+    json_match = re.search(r"```json\s*(\{.*?\})\s*```", lock_doc, flags=re.DOTALL)
+    assert json_match is not None, "docs/OOS_LOCK.md must embed a fenced JSON payload block."
+    doc_payload = json.loads(json_match.group(1))
+    assert doc_payload == oos_lock_payload(cfg)
+    doc_canonical = json.dumps(doc_payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    assert hashlib.sha256(doc_canonical.encode("utf-8")).hexdigest() == cfg["oos_lock"]["sha256"]
+
+    # Lock doc must NOT contain 2025 out-of-sample metric tables, dates, or realized metrics
+    for forbidden_marker in (
+        "2025 Out-of-Sample",
+        "2025-01-01",
+        "2025-12-31",
+        "11.4218",
+        "0.4159",
+        "28.1868",
+        "3.9211",
+        "12.4816",
+        "0.4545",
+    ):
+        assert forbidden_marker not in lock_doc, f"2025 OOS marker leaked into OOS_LOCK.md: {forbidden_marker}"
 
 
 def test_persisted_2025_artifacts_and_lear_long_beats_naive() -> None:

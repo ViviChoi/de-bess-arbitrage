@@ -48,9 +48,9 @@ def _seasonal_mae(df: pd.DataFrame, model_col: str) -> dict[str, float]:
     winter_mask = np.isin(months, [1, 2, 12])
     summer_mask = np.isin(months, [6, 7, 8])
     return {
-        "full": float(np.mean(abs_err)),
-        "winter": float(np.mean(abs_err[winter_mask])),
-        "summer": float(np.mean(abs_err[summer_mask])),
+        "full": float(np.mean(abs_err)) if len(abs_err) > 0 else float("nan"),
+        "winter": float(np.mean(abs_err[winter_mask])) if np.any(winter_mask) else float("nan"),
+        "summer": float(np.mean(abs_err[summer_mask])) if np.any(summer_mask) else float("nan"),
     }
 
 
@@ -280,6 +280,7 @@ def run_forecasting_arena(
     max_workers: int = 8,
     save_outputs: bool = True,
     base_dir: Path | None = None,
+    eval_dates: list[pd.Timestamp] | pd.DatetimeIndex | None = None,
 ) -> dict[str, Any]:
     """Verify 2024 OOS SHA-256 lock, then run warm-started 2025 7-model forecasting arena."""
     lock_digest = verify_oos_lock(config, require_frozen=True)
@@ -296,11 +297,48 @@ def run_forecasting_arena(
                 f"2024 warm-start forecast cache missing at {warm_path}; run 2024 calibration first."
             )
         forecasts_2024_df = pd.read_parquet(warm_path)
-    if int(pd.to_datetime(forecasts_2024_df["timestamp_de"]).dt.year.max()) >= int(fc_cfg["oos_test_year"]):
-        raise ValueError("forecasts_2024_df must contain strictly pre-2025 rows.")
-
     oos_year = int(fc_cfg["oos_test_year"])
-    test_dates = pd.date_range(f"{oos_year}-01-01", f"{oos_year}-12-31", freq="D")
+    warm_ts = pd.to_datetime(forecasts_2024_df["timestamp_de"])
+    if warm_ts.dt.tz is not None:
+        warm_ts = warm_ts.dt.tz_localize(None)
+    if int(warm_ts.dt.year.max()) >= oos_year:
+        raise ValueError("forecasts_2024_df must contain strictly pre-2025 rows.")
+    warm_req_days = max(int(fc_cfg["ewa_window_days"]), int(fc_cfg["residual_window_days"]))
+    expected_warm_end = pd.Timestamp(f"{oos_year - 1}-12-31")
+    expected_warm_days = pd.date_range(
+        expected_warm_end - pd.Timedelta(days=warm_req_days - 1),
+        expected_warm_end,
+        freq="D",
+    )
+    warm_day_counts = warm_ts.dt.normalize().value_counts()
+    missing_warm = [
+        d.strftime("%Y-%m-%d")
+        for d in expected_warm_days
+        if int(warm_day_counts.get(d, 0)) != 24
+    ]
+    if missing_warm:
+        raise ValueError(
+            f"forecasts_2024_df must cover {warm_req_days} contiguous 24h trailing days "
+            f"ending {expected_warm_end.date()}; missing/incomplete sample: {missing_warm[:3]}"
+        )
+
+    if eval_dates is None:
+        test_dates = pd.date_range(f"{oos_year}-01-01", f"{oos_year}-12-31", freq="D")
+    else:
+        test_dates = pd.DatetimeIndex(
+            sorted(
+                {
+                    pd.Timestamp(d).tz_localize(None).normalize()
+                    if getattr(pd.Timestamp(d), "tzinfo", None) is not None
+                    else pd.Timestamp(d).normalize()
+                    for d in eval_dates
+                }
+            )
+        )
+        if len(test_dates) == 0:
+            raise ValueError("eval_dates must not be empty.")
+        if int(test_dates.year.min()) < oos_year or int(test_dates.year.max()) > oos_year:
+            raise ValueError(f"eval_dates must lie strictly within oos_test_year={oos_year}.")
 
     naive_2025 = predict_weekly_naive(panel, test_dates)
     lear_2025: dict[str, pd.DataFrame] = {}

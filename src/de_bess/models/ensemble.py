@@ -106,16 +106,23 @@ def compute_online_ewa_weights(
     ts = pd.to_datetime(work["timestamp_de"])
     if ts.dt.tz is not None:
         ts = ts.dt.tz_localize(None)
-    work["day"] = ts.dt.normalize()
+    work["timestamp_de"] = ts
+    work = work.sort_values("timestamp_de").reset_index(drop=True)
+    if work["timestamp_de"].duplicated().any():
+        raise ValueError("forecasts_df contains duplicate timestamps.")
+    work["day"] = work["timestamp_de"].dt.normalize()
     for exp in expert_list:
         work[f"__abs_{exp}"] = np.abs(work[price_col].to_numpy(dtype=np.float64) - work[exp].to_numpy(dtype=np.float64))
 
     daily_abs_cols = [f"__abs_{exp}" for exp in expert_list]
-    daily_mae = work.groupby("day")[daily_abs_cols].mean().sort_index()
     daily_counts = work.groupby("day").size()
     if (daily_counts != _HOURS_PER_DAY).any():
         bad = daily_counts[daily_counts != _HOURS_PER_DAY].index[:3].tolist()
         raise ValueError(f"Every day in forecasts_df must have 24 hours; bad sample: {bad}")
+    expected_hours = np.tile(np.arange(_HOURS_PER_DAY), len(daily_counts))
+    if not np.array_equal(work["timestamp_de"].dt.hour.to_numpy(), expected_hours):
+        raise ValueError("Hourly rows within each day in forecasts_df must span 0..23 in order.")
+    daily_mae = work.groupby("day")[daily_abs_cols].mean().sort_index()
     daily_mae.columns = expert_list
 
     equal_w = np.full(k, 1.0 / k, dtype=np.float64)
@@ -209,8 +216,8 @@ def compute_residual_uncertainty(
 ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
     """Compute strictly causal ``<= D-1`` [P10, P50, P90], Confidence Score & 20-scenario pool."""
     q_list = [float(q) for q in quantiles]
-    if len(q_list) != 3 or sorted(q_list) != [0.10, 0.50, 0.90]:
-        raise ValueError(f"Expected quantiles (0.10, 0.50, 0.90), got {quantiles!r}")
+    if q_list != [0.10, 0.50, 0.90]:
+        raise ValueError(f"Expected strictly ordered quantiles (0.10, 0.50, 0.90), got {quantiles!r}")
 
     required = ["timestamp_de", price_col, forecast_col, expert_std_col]
     missing = [c for c in required if c not in history_df.columns]
@@ -225,11 +232,16 @@ def compute_residual_uncertainty(
     work["day"] = ts.dt.normalize()
     work["hour"] = ts.dt.hour
     work = work.sort_values("timestamp_de").reset_index(drop=True)
+    if work["timestamp_de"].duplicated().any():
+        raise ValueError("history_df contains duplicate timestamps.")
 
     counts = work.groupby("day").size()
     if (counts != _HOURS_PER_DAY).any():
         bad = counts[counts != _HOURS_PER_DAY].index[:3].tolist()
         raise ValueError(f"Every day in history_df must have 24 hourly rows; bad sample: {bad}")
+    expected_hours = np.tile(np.arange(_HOURS_PER_DAY), len(counts))
+    if not np.array_equal(work["hour"].to_numpy(), expected_hours):
+        raise ValueError("Hourly rows within each day in history_df must span 0..23 in order.")
 
     unique_days = pd.DatetimeIndex(sorted(work["day"].unique()))
     n_days = len(unique_days)
