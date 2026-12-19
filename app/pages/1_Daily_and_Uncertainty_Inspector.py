@@ -416,22 +416,40 @@ if not ewa_day.empty:
         f"Expert disagreement std: {float(ew['expert_std_mean_eur_mwh']):.1f} EUR/MWh."
     )
 
-# Compact hourly numeric audit table
+# Compact hourly numeric audit table (explicitly merged on delivery hour)
 with st.expander("View Hourly Dispatch & Forecast Table (24 Hours)", expanded=False):
+    h_merged = (
+        h_ens[["hour", "price_da_eur_mwh", "forecast_price_eur_mwh", "p10_eur_mwh", "p90_eur_mwh", "p_ch_mw", "p_dis_mw", "soc_end"]]
+        .merge(
+            h_sto[["hour", "p_ch_mw", "p_dis_mw", "soc_end"]].rename(
+                columns={"p_ch_mw": "sto_p_ch_mw", "p_dis_mw": "sto_p_dis_mw", "soc_end": "sto_soc_end"}
+            ),
+            on="hour",
+            how="inner",
+            validate="one_to_one",
+        )
+        .merge(
+            p_day[["hour", "solar_mw", "wind_total_mw", "load_forecast_mw"]],
+            on="hour",
+            how="inner",
+            validate="one_to_one",
+        )
+        .sort_values("hour")
+    )
     merged_tbl = pd.DataFrame(
         {
-            "Hour": h_ens["hour"].astype(int).to_numpy(),
-            "Realized DA": [f"{v:,.2f}" for v in h_ens["price_da_eur_mwh"]],
-            "ens_ewa Fcst": [f"{v:,.2f}" for v in h_ens["forecast_price_eur_mwh"]],
-            "P10": [f"{v:,.1f}" for v in h_ens["p10_eur_mwh"]],
-            "P90": [f"{v:,.1f}" for v in h_ens["p90_eur_mwh"]],
-            "ens Ch/Dis MW": [f"{d - c:+.2f}" for d, c in zip(h_ens["p_dis_mw"], h_ens["p_ch_mw"])],
-            "ens SOC %": [f"{v * 100:.0f}%" for v in h_ens["soc_end"]],
-            "CVaR Ch/Dis MW": [f"{d - c:+.2f}" for d, c in zip(h_sto["p_dis_mw"], h_sto["p_ch_mw"])],
-            "CVaR SOC %": [f"{v * 100:.0f}%" for v in h_sto["soc_end"]],
-            "Solar MW": [f"{v:,.0f}" for v in p_day["solar_mw"]],
-            "Wind MW": [f"{v:,.0f}" for v in p_day["wind_total_mw"]],
-            "Load MW": [f"{v:,.0f}" for v in p_day["load_forecast_mw"]],
+            "Hour": h_merged["hour"].astype(int).to_numpy(),
+            "Realized DA": [f"{v:,.2f}" for v in h_merged["price_da_eur_mwh"]],
+            "ens_ewa Fcst": [f"{v:,.2f}" for v in h_merged["forecast_price_eur_mwh"]],
+            "P10": [f"{v:,.1f}" for v in h_merged["p10_eur_mwh"]],
+            "P90": [f"{v:,.1f}" for v in h_merged["p90_eur_mwh"]],
+            "ens Ch/Dis MW": [f"{d - c:+.2f}" for d, c in zip(h_merged["p_dis_mw"], h_merged["p_ch_mw"])],
+            "ens SOC %": [f"{v * 100:.0f}%" for v in h_merged["soc_end"]],
+            "CVaR Ch/Dis MW": [f"{d - c:+.2f}" for d, c in zip(h_merged["sto_p_dis_mw"], h_merged["sto_p_ch_mw"])],
+            "CVaR SOC %": [f"{v * 100:.0f}%" for v in h_merged["sto_soc_end"]],
+            "Solar MW": [f"{v:,.0f}" for v in h_merged["solar_mw"]],
+            "Wind MW": [f"{v:,.0f}" for v in h_merged["wind_total_mw"]],
+            "Load MW": [f"{v:,.0f}" for v in h_merged["load_forecast_mw"]],
         }
     )
     render_html_table(merged_tbl, alignments=["center"] + ["right"] * 11)

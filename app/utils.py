@@ -179,8 +179,12 @@ def validate_session_choice(key: str, valid_values: list[Any], default: Any) -> 
         st.session_state[key] = default
         return default
     cur = st.session_state[key]
+    if isinstance(cur, bool) and not isinstance(default, bool):
+        st.session_state[key] = default
+        return default
     if isinstance(default, float):
-        matched = [v for v in valid_values if math.isclose(float(cur), float(v), abs_tol=1e-9)] if isinstance(cur, (int, float)) else []
+        is_num = isinstance(cur, (int, float)) and not isinstance(cur, bool)
+        matched = [v for v in valid_values if math.isclose(float(cur), float(v), abs_tol=1e-9)] if is_num else []
         if matched:
             st.session_state[key] = matched[0]
             return matched[0]
@@ -527,25 +531,34 @@ def verdict_badge_html(verdict: str) -> str:
     )
 
 
+def _is_valid_hex_color(value: str) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 7
+        and value.startswith("#")
+        and all(ch in "0123456789abcdefABCDEF" for ch in value[1:])
+    )
+
+
 def render_info_card(
     title: str,
-    body_html_safe_lines: list[str],
+    body_lines: list[str],
     accent: str = NAVY,
     badge: str | None = None,
     badge_bg: str = "#EEF2F7",
     badge_fg: str = NAVY,
 ) -> None:
-    """Render a border-accented card; escapes title, badge, and every body line."""
+    """Render a border-accented card; escapes raw text title, badge, and every body line internally."""
     border_color = safe_color(accent)
     b_fg = safe_color(badge_fg, NAVY)
-    b_bg = badge_bg if badge_bg.startswith("#") and len(badge_bg) == 7 else "#EEF2F7"
+    b_bg = badge_bg if _is_valid_hex_color(badge_bg) else "#EEF2F7"
     badge_markup = ""
     if badge is not None:
         badge_markup = (
             f'<span class="de-badge" style="background:{b_bg};color:{b_fg};border:1px solid {b_fg};">'
             f"{safe_text(badge)}</span>"
         )
-    body_markup = "<br>".join(safe_text(line) for line in body_html_safe_lines)
+    body_markup = "<br>".join(safe_text(line) for line in body_lines)
     st.markdown(
         f"""
         <div class="de-card" style="border-left:4px solid {border_color};">

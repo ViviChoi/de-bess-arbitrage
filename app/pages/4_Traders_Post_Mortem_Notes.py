@@ -213,8 +213,8 @@ def _render_entry_card(entry: dict[str, object], is_best: bool) -> None:
     conf = float(entry["confidence_score"])
     w = entry.get("ewa_weights", {})
 
-    # Extra honest diagnostic line computed purely from JSON/Parquet fields
-    extra_note = ""
+    # Extra honest diagnostic lines computed purely from JSON/Parquet fields (independent flags)
+    extra_notes: list[str] = []
     if sto_cash - ens_cash > 20.0:
         sto_tv_rows = daily_df[
             (daily_df["date"] == str(entry["date"]))
@@ -229,23 +229,24 @@ def _render_entry_card(entry: dict[str, object], is_best: bool) -> None:
                 f" Total value incl. terminal SOC delta: stochastic_ewa {sto_tv:,.1f} vs "
                 f"ens_ewa {ens_tot:,.1f} EUR/MW ({sto_tv - ens_tot:+.1f} EUR/MW)."
             )
-        extra_note = (
+        extra_notes.append(
             f'<div style="margin-top:0.45rem;padding:0.4rem 0.6rem;background:#F5EFF7;'
             f'border-left:3px solid {PURPLE};border-radius:0 4px 4px 0;font-size:0.79rem;color:#1F2937;">'
-            f'<b>CVaR80 Cash vs SOC Note:</b> stochastic_ewa earned '
-            f'{safe_text(f"{sto_cash - ens_cash:+.1f}")} EUR/MW higher cash net than ens_ewa '
-            f'({safe_text(f"{sto_cash:,.1f}")} vs {safe_text(f"{ens_cash:,.1f}")} EUR/MW) on this day.'
+            f"<b>CVaR80 Cash vs SOC Note:</b> stochastic_ewa earned "
+            f"{safe_text(f'{sto_cash - ens_cash:+.1f}')} EUR/MW higher cash net than ens_ewa "
+            f"({safe_text(f'{sto_cash:,.1f}')} vs {safe_text(f'{ens_cash:,.1f}')} EUR/MW) on this day."
             f"{safe_text(sto_tv_txt)}</div>"
         )
-    elif conf < 40.0:
+    if conf < 40.0:
         expert_std_txt = f"{float(entry['expert_std_mean_eur_mwh']):.1f}"
-        extra_note = (
+        extra_notes.append(
             f'<div style="margin-top:0.45rem;padding:0.4rem 0.6rem;background:#FEF3C7;'
             f'border-left:3px solid {ORANGE};border-radius:0 4px 4px 0;font-size:0.79rem;color:#1F2937;">'
             f"<b>Low Causal Confidence Flag:</b> Confidence fell to {safe_text(f'{conf:.1f}')}/100 "
             f"(expert disagreement std = {safe_text(expert_std_txt)} EUR/MWh) "
             f"— strictly causal D-1 warning before delivery.</div>"
         )
+    extra_note = "".join(extra_notes)
 
     w_text = (
         f"short {float(w.get('lear_short', 0.0)):.1%} · "

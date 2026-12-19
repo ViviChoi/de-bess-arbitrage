@@ -63,16 +63,16 @@ with k1:
         "2025 Negative Hours",
         f"{int(s25['neg_hours']):,} h",
         delta=f"{int(s25['neg_hours']) - int(s24['neg_hours']):+d} h vs 2024 ({int(s24['neg_hours'])})",
-        delta_color="normal",
-        help="Hours with DE-LU DA clearing price strictly below 0 EUR/MWh.",
+        delta_color="off",
+        help="Hours with DE-LU DA clearing price strictly below 0 EUR/MWh (neutral sign across market participants).",
     )
 with k2:
     st.metric(
         "EEG §51 >= 4h Blocks",
         f"{int(s25['eeg_blocks_ge4h'])}",
         delta=f"{int(s25['eeg_blocks_ge4h']) - int(s24['eeg_blocks_ge4h']):+d} vs 2024 ({int(s24['eeg_blocks_ge4h'])})",
-        delta_color="normal",
-        help="Consecutive negative-price runs of >= 4 hours (relevant to legacy EEG §51 curtailment rules).",
+        delta_color="off",
+        help="Consecutive negative-price runs of >= 4 hours (relevant to legacy EEG §51 curtailment rules; neutral sign).",
     )
 with k3:
     st.metric(
@@ -156,16 +156,16 @@ qm1, qm2, qm3, qm4 = st.columns(4)
 with qm1:
     st.metric(
         "PF Upper Bound (92d)",
-        f"+{float(pf_q['uplift_eur_mw']):,.0f} EUR/MW",
-        delta=f"+{float(pf_q['uplift_pct']):.2f}% vs 60m",
+        f"{float(pf_q['uplift_eur_mw']):+,.0f} EUR/MW",
+        delta=f"{float(pf_q['uplift_pct']):+.2f}% vs 60m",
         delta_color="normal",
         help=f"15m={float(pf_q['rev_15m_eur_mw']):,.0f} vs 60m={float(pf_q['rev_60m_eur_mw']):,.0f} EUR/MW.",
     )
 with qm2:
     st.metric(
         "D-1 Lower Bound (92d)",
-        f"+{float(d1_q['uplift_eur_mw']):,.0f} EUR/MW",
-        delta=f"+{float(d1_q['uplift_pct']):.2f}% vs 60m",
+        f"{float(d1_q['uplift_eur_mw']):+,.0f} EUR/MW",
+        delta=f"{float(d1_q['uplift_pct']):+.2f}% vs 60m",
         delta_color="normal",
         help=f"15m={float(d1_q['rev_15m_eur_mw']):,.0f} vs 60m={float(d1_q['rev_60m_eur_mw']):,.0f} EUR/MW.",
     )
@@ -177,16 +177,16 @@ with qm3:
     pf91 = nd91[("perfect_foresight", q4_regime)]
     st.metric(
         "PF 91d Non-DST Check",
-        f"+{float(pf91['uplift_eur_mw']):,.0f} EUR/MW",
-        delta=f"+{float(pf91['uplift_pct']):.2f}% (excl. Oct 26)",
+        f"{float(pf91['uplift_eur_mw']):+,.0f} EUR/MW",
+        delta=f"{float(pf91['uplift_pct']):+.2f}% (excl. Oct 26)",
         delta_color="normal",
     )
 with qm4:
     d1_91 = nd91[("d1_persistence", q4_regime)]
     st.metric(
         "D-1 91d Non-DST Check",
-        f"+{float(d1_91['uplift_eur_mw']):,.0f} EUR/MW",
-        delta=f"+{float(d1_91['uplift_pct']):.2f}% (excl. Oct 26)",
+        f"{float(d1_91['uplift_eur_mw']):+,.0f} EUR/MW",
+        delta=f"{float(d1_91['uplift_pct']):+.2f}% (excl. Oct 26)",
         delta_color="normal",
     )
 
@@ -375,7 +375,7 @@ with col_fh:
             colorscale=[[0.0, "#EBF3FA"], [0.5, "#5B9BD5"], [1.0, "#0F4C81"]],
             zmin=z_min,
             zmax=z_max,
-            colorbar={"title": {"text": "EUR/MW/yr"}},
+            colorbar={"title": {"text": "EUR/MW/yr", "side": "right"}, "thickness": 14, "xpad": 10},
             hovertemplate="c_deg=%{y}, cap=%{x}<br>Net: %{z:,.0f} EUR/MW/yr<extra></extra>",
             xgap=3,
             ygap=3,
@@ -407,7 +407,7 @@ with col_fh:
         height=405,
         top_margin=64,
         left_margin=104,
-        right_margin=76,
+        right_margin=98,
         show_horizontal_legend=False,
         hovermode="closest",
     )
@@ -421,13 +421,15 @@ piv_all = fr_df.pivot_table(
     columns="strategy",
     values="net_revenue_eur_mw_yr",
 ).reset_index()
-ens_efc_map = fr_df[fr_df["strategy"] == "ens_ewa"].set_index(["c_deg_eur_mwh", "max_daily_cycles"])["efc"]
+ens_fr_indexed = fr_df[fr_df["strategy"] == "ens_ewa"].set_index(["c_deg_eur_mwh", "max_daily_cycles"])
 tbl_rows = []
 for r in piv_all.sort_values(["c_deg_eur_mwh", "max_daily_cycles"]).itertuples(index=False):
     key = (float(r.c_deg_eur_mwh), float(r.max_daily_cycles))
     pf_v = float(r.perfect_foresight)
     ens_v = float(r.ens_ewa)
     sto_v = float(r.stochastic_ewa)
+    ens_efc = float(ens_fr_indexed.loc[key, "efc"])
+    ens_npc = float(ens_fr_indexed.loc[key, "net_per_cycle_eur"]) if ens_efc > 0.0 else 0.0
     tbl_rows.append(
         {
             "c_deg (EUR/MWh)": f"{key[0]:.0f}",
@@ -436,8 +438,8 @@ for r in piv_all.sort_values(["c_deg_eur_mwh", "max_daily_cycles"]).itertuples(i
             "ens_ewa Net (EUR)": f"{ens_v:,.0f}",
             "CVaR80 Net (EUR)": f"{sto_v:,.0f}",
             "ens_ewa Capture": f"{(ens_v / pf_v) * 100.0:.2f}%",
-            "ens_ewa EFC": f"{float(ens_efc_map.loc[key]):.1f}",
-            "ens_ewa EUR/cyc": f"{ens_v / float(ens_efc_map.loc[key]):.1f}",
+            "ens_ewa EFC": f"{ens_efc:.1f}",
+            "ens_ewa EUR/cyc": f"{ens_npc:.1f}",
         }
     )
 render_html_table(pd.DataFrame(tbl_rows), alignments=["right"] * 8)

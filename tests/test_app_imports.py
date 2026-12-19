@@ -123,6 +123,9 @@ def test_utils_security_and_contrast_helpers() -> None:
     assert utils.safe_https_url("javascript:alert(1)") == "#"
     assert utils.contrast_text_color("#0F4C81") == "#FFFFFF"
     assert utils.contrast_text_color("#F3F4F6") == utils.TEXT_DARK
+    assert utils._is_valid_hex_color("#E6F6F1") is True
+    assert utils._is_valid_hex_color("#ZZZZZZ") is False
+    assert utils._is_valid_hex_color("#123") is False
     assert utils.VERBATIM_FOOTER_TEXT == EXPECTED_FOOTER
 
 
@@ -213,6 +216,11 @@ def test_page3_and_page4_interactive_toggles() -> None:
     assert "norm = 2" in "\n".join(m.value for m in at3.markdown)
     at3.radio(key="arena_regime").set_value("ideal").run()
     assert len(at3.exception) == 0
+    md3_ideal = "\n".join(m.value for m in at3.markdown)
+    assert "In the ideal regime" in md3_ideal
+    assert "79,472" in md3_ideal
+    assert "82,808" in md3_ideal
+    assert "95.97%" in md3_ideal
 
     # Page 4: Q4 regime + daily strategy + frontier strategy
     at4 = AppTest.from_file(str(APP_DIR / "pages" / "3_German_Market_Dynamics.py"), default_timeout=20).run()
@@ -225,11 +233,17 @@ def test_page3_and_page4_interactive_toggles() -> None:
     assert len(at4.exception) == 0
     m_ideal = {m.label: m for m in at4.metric}
     assert m_ideal["PF Upper Bound (92d)"].value == "+2,474 EUR/MW"
+    assert any("10/92 days in this slice" in c.value for c in at4.caption)
 
     at4.radio(key="dyn_q4_daily_strat").set_value("d1_persistence").run()
     assert len(at4.exception) == 0
+    assert any("17/92 days in this slice" in c.value for c in at4.caption)
+
     at4.selectbox(key="dyn_frontier_strat").set_value("perfect_foresight").run()
     assert len(at4.exception) == 0
+    # Verify the frontier heatmap spec actually switched to Perfect Foresight
+    plotly_payloads = [el.proto.spec for el in at4.get("plotly_chart")]
+    assert any("12-Cell Frontier Heatmap: Perfect Foresight" in spec for spec in plotly_payloads)
 
 
 def test_page5_renders_all_6_postmortem_days_and_honest_notes() -> None:

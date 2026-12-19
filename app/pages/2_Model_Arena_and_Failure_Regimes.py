@@ -91,17 +91,30 @@ render_section_heading("Statistical Error vs Economic Value Decoupling (2025 OOS
 lgbm_row = fc_rows[fc_rows["strategy"] == "lgbm"].iloc[0]
 lear_long_row = fc_rows[fc_rows["strategy"] == "lear_long"].iloc[0]
 lear_van_row = fc_rows[fc_rows["strategy"] == "lear_vanilla"].iloc[0]
+lgbm_mae = float(lgbm_row["mae_eur_mwh"])
+van_mae = float(lear_van_row["mae_eur_mwh"])
+long_mae = float(lear_long_row["mae_eur_mwh"])
+lgbm_sp = float(lgbm_row["spread_mae_eur_mwh"])
+van_sp = float(lear_van_row["spread_mae_eur_mwh"])
+long_sp = float(lear_long_row["spread_mae_eur_mwh"])
+lgbm_rev = float(lgbm_row["net_revenue_eur_mw_yr"])
+van_rev = float(lear_van_row["net_revenue_eur_mw_yr"])
+long_rev = float(lear_long_row["net_revenue_eur_mw_yr"])
+
+mae_cmp_word = "worse than" if (lgbm_mae > van_mae and lgbm_mae > long_mae) else "compared with"
+sp_cmp_word = "beats both linear models on" if (lgbm_sp < van_sp and lgbm_sp < long_sp) else "posts"
+rev_cmp_word = "ahead of both linear models" if (lgbm_rev > van_rev and lgbm_rev > long_rev) else "vs linear models"
 
 render_info_card(
     title="Why Lower Point MAE Does Not Guarantee Higher BESS Revenue",
-    body_html_safe_lines=[
+    body_lines=[
         (
-            f"lgbm ranks #{int(lgbm_row['mae_rank'])}/7 on hourly MAE ({float(lgbm_row['mae_eur_mwh']):.2f} EUR/MWh) "
-            f"— worse than lear_vanilla ({float(lear_van_row['mae_eur_mwh']):.2f}) and lear_long ({float(lear_long_row['mae_eur_mwh']):.2f}) "
-            f"— yet beats both linear models on daily Spread MAE ({float(lgbm_row['spread_mae_eur_mwh']):.2f} vs "
-            f"{float(lear_van_row['spread_mae_eur_mwh']):.2f} / {float(lear_long_row['spread_mae_eur_mwh']):.2f} EUR/MWh) "
+            f"In the {regime} regime, lgbm ranks #{int(lgbm_row['mae_rank'])}/7 on hourly MAE "
+            f"({lgbm_mae:.2f} EUR/MWh) — {mae_cmp_word} lear_vanilla ({van_mae:.2f}) and lear_long ({long_mae:.2f}) "
+            f"— yet {sp_cmp_word} daily Spread MAE ({lgbm_sp:.2f} vs {van_sp:.2f} / {long_sp:.2f} EUR/MWh) "
             f"and achieves #{int(lgbm_row['rev_rank_all'])} non-oracle net revenue "
-            f"({float(lgbm_row['net_revenue_eur_mw_yr']):,.0f} EUR/MW/yr, {float(lgbm_row['capture_rate_vs_pf']) * 100:.2f}% capture)!"
+            f"({lgbm_rev:,.0f} EUR/MW/yr, {float(lgbm_row['capture_rate_vs_pf']) * 100:.2f}% capture, "
+            f"{rev_cmp_word}: {van_rev:,.0f} / {long_rev:,.0f} EUR/MW/yr)."
         ),
         "Storage arbitrage monetizes peak-to-trough price ordering and spreads, not uniform hourly L1 accuracy.",
     ],
@@ -248,9 +261,11 @@ fig_dm = go.Figure(
         zmin=0.0,
         zmax=0.25,
         colorbar={
-            "title": {"text": "p-value (capped 0.25)"},
+            "title": {"text": "p-value (capped 0.25)", "side": "right"},
             "tickvals": [0.0, 0.05, 0.10, 0.20, 0.25],
             "ticktext": ["0.00", "0.05", "0.10", "0.20", ">=0.25"],
+            "thickness": 16,
+            "xpad": 12,
         },
         customdata=np.dstack([dm_piv.to_numpy(dtype=float), stat_piv.to_numpy(dtype=float)]),
         hovertemplate="Row %{y} vs Col %{x}<br>p-value = %{customdata[0]:.4g}<br>DM stat = %{customdata[1]:.2f}<extra></extra>",
@@ -279,7 +294,7 @@ apply_plotly_theme(
     top_margin=64,
     bottom_margin=58,
     left_margin=108,
-    right_margin=80,
+    right_margin=106,
     show_horizontal_legend=False,
     hovermode="closest",
 )
@@ -342,7 +357,7 @@ def _build_failure_heatmap(slice_type: str, col_order: list[str], title: str, he
             colorscale=colorscale,
             zmin=0.0,
             zmax=100.0,
-            colorbar={"title": {"text": "Capture %"}},
+            colorbar={"title": {"text": "Capture %", "side": "right"}, "thickness": 14, "xpad": 10},
             customdata=np.dstack([cap_piv.to_numpy(dtype=float), net_piv.to_numpy(dtype=float)]),
             hovertemplate="%{y} | %{x}<br>Capture: %{customdata[0]:.1f}%<br>Net: %{customdata[1]:,.0f} EUR/MW<extra></extra>",
             xgap=2,
@@ -369,7 +384,7 @@ def _build_failure_heatmap(slice_type: str, col_order: list[str], title: str, he
         top_margin=58,
         bottom_margin=50,
         left_margin=108,
-        right_margin=72,
+        right_margin=92,
         show_horizontal_legend=False,
         hovermode="closest",
     )
