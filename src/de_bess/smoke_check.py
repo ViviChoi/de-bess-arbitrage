@@ -10,7 +10,7 @@ import tempfile
 import warnings
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, quote_plus, urljoin, urlparse
 
 import numpy as np
 import pandas as pd
@@ -25,13 +25,18 @@ from pyomo.contrib.appsi.solvers import Highs as AppsiHighs
 from de_bess.config import load_config, resolve_within_repo
 from de_bess.models.lear import LEARModel
 
-_TOKEN_QUERY_RE = re.compile(r"(securityToken=)[^&\s'\"]+", re.IGNORECASE)
+_TOKEN_QUERY_RE = re.compile(
+    r"(securityToken(?:=|%3D))(?:(?!%26)[^&\s'\"])+",
+    re.IGNORECASE,
+)
 
 
 def _redact_secret(text: str, secret: str | None = None) -> str:
     cleaned = _TOKEN_QUERY_RE.sub(r"\1[REDACTED]", text)
     if secret:
-        cleaned = cleaned.replace(secret, "[REDACTED]")
+        for variant in (secret, quote(secret, safe=""), quote_plus(secret)):
+            if variant:
+                cleaned = cleaned.replace(variant, "[REDACTED]")
     return cleaned
 
 
@@ -75,7 +80,7 @@ def run_milp_smoke(cfg: dict[str, Any]) -> dict[str, Any]:
     profit = float(pyo.value(model.obj))
     analytical = prices[1] * eta * p_max - prices[0] * p_max  # 120*0.9 - 20 = 88.0 EUR
     err = abs(profit - analytical)
-    if "optimal" not in term or err >= 1e-6:
+    if not (term == "optimal" or term.endswith(".optimal")) or err >= 1e-6:
         raise RuntimeError(f"MILP smoke failed: term={term}, profit={profit}, expected={analytical}")
     return {
         "solver": solver_name,
@@ -129,41 +134,64 @@ def run_mlf_lgbm_smoke() -> dict[str, Any]:
 def _safe_https_download(
     url: str,
     dest: Path,
-    allowed_hosts: set[str],
+    allowed_hosts: set[str] | frozenset[str],
     timeout_s: int = 30,
     max_redirects: int = 3,
+    max_bytes: int = 50_000_000,
 ) -> Path:
-    """Download a public file over HTTPS with strict host allowlisting and atomic write."""
+    """Download a public file over HTTPS with strict host/port/userinfo allowlisting and atomic write."""
+    hosts = {h.lower() for h in allowed_hosts}
     current = url
     for _ in range(max_redirects + 1):
         parsed = urlparse(current)
-        if parsed.scheme != "https" or (parsed.hostname or "").lower() not in allowed_hosts:
+        if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+            raise ValueError(f"Refusing URL containing userinfo: {parsed.hostname}")
+        if parsed.port not in (None, 443):
+            raise ValueError(f"Refusing disallowed URL port: {parsed.port}")
+        if parsed.scheme != "https" or (parsed.hostname or "").lower() not in hosts:
             raise ValueError(f"Refusing disallowed URL scheme/host: {parsed.scheme}://{parsed.hostname}")
-        resp = requests.get(current, timeout=timeout_s, allow_redirects=False, stream=True)
-        if resp.status_code in {301, 302, 303, 307, 308}:
-            location = resp.headers.get("Location")
-            resp.close()
-            if not location:
-                raise RuntimeError("HTTP redirect missing Location header.")
-            current = urljoin(current, location)
-            continue
-        resp.raise_for_status()
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, suffix=".part") as tmp:
-                tmp_path = Path(tmp.name)
-                for chunk in resp.iter_content(chunk_size=65536):
-                    if chunk:
+
+        with requests.get(current, timeout=timeout_s, allow_redirects=False, stream=True) as resp:
+            if resp.status_code in {301, 302, 303, 307, 308}:
+                location = resp.headers.get("Location")
+                if not location:
+                    raise RuntimeError("HTTP redirect missing Location header.")
+                current = urljoin(current, location)
+                continue
+            resp.raise_for_status()
+
+            content_length = resp.headers.get("Content-Length")
+            if content_length is not None:
+                try:
+                    declared = int(content_length)
+                except ValueError:
+                    raise ValueError(f"Invalid Content-Length header: {content_length!r}") from None
+                if declared > max_bytes:
+                    raise ValueError(f"Download Content-Length {declared} exceeds max_bytes={max_bytes}")
+
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path: Path | None = None
+            total = 0
+            try:
+                with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, suffix=".part") as tmp:
+                    tmp_path = Path(tmp.name)
+                    for chunk in resp.iter_content(chunk_size=65536):
+                        if not chunk:
+                            continue
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise ValueError(f"Download exceeded max_bytes={max_bytes}")
                         tmp.write(chunk)
-            os.replace(tmp_path, dest)
-            tmp_path = None
-        finally:
-            resp.close()
-            if tmp_path is not None and tmp_path.exists():
-                tmp_path.unlink()
-        return dest
+                os.replace(tmp_path, dest)
+                tmp_path = None
+            finally:
+                if tmp_path is not None and tmp_path.exists():
+                    tmp_path.unlink()
+            return dest
     raise RuntimeError(f"Exceeded max redirects ({max_redirects}) downloading {url}")
+
+
+_ZENODO_ALLOWED_HOSTS = frozenset({"zenodo.org", "files.zenodo.org"})
 
 
 def _load_zenodo_de(cfg: dict[str, Any]) -> tuple[pd.DataFrame, Path, bool]:
@@ -174,7 +202,7 @@ def _load_zenodo_de(cfg: dict[str, Any]) -> tuple[pd.DataFrame, Path, bool]:
         _safe_https_download(
             url=cfg["data"]["zenodo_de_url"],
             dest=cache_path,
-            allowed_hosts={h.lower() for h in cfg["data"]["allowed_hosts"]},
+            allowed_hosts=_ZENODO_ALLOWED_HOSTS,
             timeout_s=int(cfg["data"]["http_timeout_seconds"]),
         )
     df = pd.read_csv(cache_path, index_col=0)
@@ -255,8 +283,9 @@ def run_entsoe_probe(cfg: dict[str, Any]) -> dict[str, Any]:
     """Run live 2-day ENTSO-E DE_LU connectivity probe (post- & pre-SDAC 15-min cutover)."""
     env_path = resolve_within_repo(".env")
     load_dotenv(dotenv_path=env_path, override=False)
-    token = os.environ.get("ENTSOE_API_KEY")
-    if not token or not token.strip():
+    raw_token = os.environ.get("ENTSOE_API_KEY")
+    token = raw_token.strip() if raw_token else ""
+    if not token:
         raise RuntimeError("ENTSOE_API_KEY is missing from environment / .env.")
 
     tz = str(cfg["project"]["timezone"])
@@ -272,12 +301,18 @@ def run_entsoe_probe(cfg: dict[str, Any]) -> dict[str, Any]:
         da = client.query_day_ahead_prices(zone, start=start, end=end)
         # Drop inclusive right boundary timestamp if API returns end exactly
         da = da.loc[(da.index >= start) & (da.index < end)]
+        if da.empty:
+            raise RuntimeError(f"Empty DA price slice for {start_str}..{end_str}")
 
         load = client.query_load_forecast(zone, start=start, end=end)
         load = load.loc[(load.index >= start) & (load.index < end)]
+        if load.empty:
+            raise RuntimeError(f"Empty load forecast slice for {start_str}..{end_str}")
 
         ws = client.query_wind_and_solar_forecast(zone, start=start, end=end)
         ws = ws.loc[(ws.index >= start) & (ws.index < end)]
+        if ws.empty:
+            raise RuntimeError(f"Empty wind/solar forecast slice for {start_str}..{end_str}")
 
         expected_ws_cols = {"Solar", "Wind Onshore", "Wind Offshore"}
         missing_ws = sorted(expected_ws_cols - set(ws.columns))

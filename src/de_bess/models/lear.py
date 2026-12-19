@@ -17,7 +17,7 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
-from sklearn.linear_model import Lasso, LassoCV, LassoLarsIC
+from sklearn.linear_model import Lasso, LassoLarsIC
 from sklearn.model_selection import TimeSeriesSplit
 
 # Normal-consistent MAD scaling constant: 1 / Phi^{-1}(0.75)
@@ -117,6 +117,8 @@ def _to_daily_matrix(
             raise ValueError("Calendar days must be contiguous with 1-day spacing.")
 
     raw = ordered.loc[:, list(cols)].to_numpy(dtype=np.float64)
+    if not np.isfinite(raw).all():
+        raise ValueError("Input DataFrame contains non-finite values in required columns.")
     # Reshape to (n_days, 24, n_cols) then transpose to (n_days, n_cols, 24)
     cube = raw.reshape(n_days, _HOURS_PER_DAY, len(cols)).transpose(0, 2, 1)
     return unique_days, cube
@@ -185,7 +187,11 @@ def build_lear_design(
 
 
 class LEARModel:
-    """24-hour independent Lasso-estimated autoregressive model with exogenous inputs."""
+    """24-hour independent Lasso-estimated autoregressive model with exogenous inputs.
+
+    Expects 24h-aligned / DST-normalized hourly DataFrames where every calendar day
+    contains strictly 24 consecutive rows (hours ``0..23``).
+    """
 
     def __init__(
         self,
@@ -203,12 +209,69 @@ class LEARModel:
         self.x_scaler_ = AsinhMedianScaler()
         self.y_scaler_ = AsinhMedianScaler()
         self.active_mask_: np.ndarray | None = None
+        self.n_features_in_: int | None = None
         self.models_: list[Lasso] = []
-        self.intercepts_: np.ndarray | None = None
 
     @staticmethod
     def expected_n_features(n_exog: int) -> int:
         return _HOURS_PER_DAY * len(_PRICE_LAGS_DAYS) + _HOURS_PER_DAY * len(_EXOG_LAGS_DAYS) * n_exog + _N_WEEKDAY_DUMMIES
+
+    @staticmethod
+    def _constant_model(value: float) -> Lasso:
+        dummy = Lasso(alpha=1.0, max_iter=10)
+        dummy.coef_ = np.zeros(0, dtype=np.float64)
+        dummy.intercept_ = float(value)
+        return dummy
+
+    def _select_alpha_leak_free_cv(
+        self,
+        x_raw: np.ndarray,
+        y_col_raw: np.ndarray,
+    ) -> float:
+        """Select Lasso alpha via TimeSeriesSplit with per-fold scaler & active-mask fitting."""
+        n_samples = x_raw.shape[0]
+        n_splits = min(5, max(2, n_samples // 5))
+        splitter = TimeSeriesSplit(n_splits=n_splits)
+        alpha_grid = np.geomspace(2.0, 1e-3, 20)
+        fold_mse = np.zeros(len(alpha_grid), dtype=np.float64)
+        valid_folds = 0
+
+        for tr_idx, va_idx in splitter.split(x_raw):
+            if len(tr_idx) < 2 or len(va_idx) < 1:
+                continue
+            x_tr_raw, x_va_raw = x_raw[tr_idx], x_raw[va_idx]
+            y_tr_raw = y_col_raw[tr_idx].reshape(-1, 1)
+            y_va_raw = y_col_raw[va_idx]
+
+            fx = AsinhMedianScaler()
+            fy = AsinhMedianScaler()
+            x_tr = x_tr_raw.copy()
+            x_va = x_va_raw.copy()
+            x_tr[:, :-_N_WEEKDAY_DUMMIES] = fx.fit_transform(x_tr_raw[:, :-_N_WEEKDAY_DUMMIES])
+            x_va[:, :-_N_WEEKDAY_DUMMIES] = fx.transform(x_va_raw[:, :-_N_WEEKDAY_DUMMIES])
+            y_tr = fy.fit_transform(y_tr_raw)[:, 0]
+
+            active_f = np.std(x_tr, axis=0) > 1e-12
+            if not np.any(active_f) or np.std(y_tr) <= 1e-12:
+                pred_const = fy.inverse_transform(np.full((len(va_idx), 1), float(np.mean(y_tr))))[:, 0]
+                fold_mse += float(np.mean((y_va_raw - pred_const) ** 2))
+                valid_folds += 1
+                continue
+
+            x_tr_a = x_tr[:, active_f]
+            x_va_a = x_va[:, active_f]
+            est = Lasso(alpha=float(alpha_grid[0]), max_iter=self.max_iter, warm_start=True)
+            for idx, alpha in enumerate(alpha_grid):
+                est.set_params(alpha=float(alpha))
+                est.fit(x_tr_a, y_tr)
+                pred_scaled = est.predict(x_va_a).reshape(-1, 1)
+                pred_orig = fy.inverse_transform(pred_scaled)[:, 0]
+                fold_mse[idx] += float(np.mean((y_va_raw - pred_orig) ** 2))
+            valid_folds += 1
+
+        if valid_folds == 0:
+            return 0.05
+        return float(alpha_grid[int(np.argmin(fold_mse / valid_folds))])
 
     def fit(self, x_train: np.ndarray, y_train: np.ndarray) -> LEARModel:
         x_arr = np.asarray(x_train, dtype=np.float64)
@@ -220,6 +283,7 @@ class LEARModel:
         if x_arr.shape[1] <= _N_WEEKDAY_DUMMIES:
             raise ValueError("X must contain continuous features plus 7 weekday dummies.")
 
+        self.n_features_in_ = int(x_arr.shape[1])
         x_scaled = x_arr.copy()
         x_scaled[:, :-_N_WEEKDAY_DUMMIES] = self.x_scaler_.fit_transform(
             x_arr[:, :-_N_WEEKDAY_DUMMIES]
@@ -230,38 +294,30 @@ class LEARModel:
         active = np.std(x_scaled, axis=0) > 1e-12
         self.active_mask_ = active
         x_active = x_scaled[:, active]
+        use_lars_ic = x_active.shape[0] > x_active.shape[1] + 1
 
         self.models_ = []
-        self.intercepts_ = np.zeros(_HOURS_PER_DAY, dtype=np.float64)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConvergenceWarning)
             for h in range(_HOURS_PER_DAY):
                 y_h = y_scaled[:, h]
                 if x_active.shape[1] == 0 or np.std(y_h) <= 1e-12:
-                    dummy = Lasso(alpha=1.0, max_iter=10)
-                    dummy.coef_ = np.zeros(0, dtype=np.float64)
-                    dummy.intercept_ = float(np.mean(y_h))
-                    self.models_.append(dummy)
-                    self.intercepts_[h] = float(np.mean(y_h))
+                    self.models_.append(self._constant_model(float(np.mean(y_h))))
                     continue
-                if x_active.shape[0] > x_active.shape[1] + 1:
+                if use_lars_ic:
                     lars = LassoLarsIC(criterion=self.criterion, max_iter=self.max_iter)
                     lars.fit(x_active, y_h)
                     alpha = float(lars.alpha_)
+                    if np.isposinf(alpha):
+                        self.models_.append(self._constant_model(float(np.mean(y_h))))
+                        continue
+                    if not np.isfinite(alpha) or alpha <= 0.0:
+                        alpha = 1e-6
                 else:
                     # High-dimensional regime (p >= n, e.g. 84-day lear_short):
                     # scikit-learn >= 1.2 cannot estimate OLS noise_variance in LassoLarsIC.
-                    # Fall back to causal TimeSeriesSplit LassoCV strictly inside the training window.
-                    n_splits = min(5, max(2, x_active.shape[0] // 5))
-                    cv_model = LassoCV(
-                        cv=TimeSeriesSplit(n_splits=n_splits),
-                        max_iter=self.max_iter,
-                        alphas=40,
-                    )
-                    cv_model.fit(x_active, y_h)
-                    alpha = float(cv_model.alpha_)
-                if not np.isfinite(alpha) or alpha <= 0.0:
-                    alpha = 1e-6
+                    # Fit scalers & active masks strictly inside each causal TimeSeriesSplit fold.
+                    alpha = self._select_alpha_leak_free_cv(x_arr, y_arr[:, h])
                 est = Lasso(alpha=alpha, max_iter=self.max_iter)
                 est.fit(x_active, y_h)
                 self.models_.append(est)
@@ -269,11 +325,15 @@ class LEARModel:
         return self
 
     def predict(self, x_test: np.ndarray) -> np.ndarray:
-        if self.active_mask_ is None or len(self.models_) != _HOURS_PER_DAY:
+        if self.active_mask_ is None or self.n_features_in_ is None or len(self.models_) != _HOURS_PER_DAY:
             raise RuntimeError("LEARModel must be fitted before predict().")
         x_arr = np.asarray(x_test, dtype=np.float64)
         if x_arr.ndim == 1:
             x_arr = x_arr.reshape(1, -1)
+        elif x_arr.ndim != 2:
+            raise ValueError(f"Expected 1D or 2D array, got shape {x_arr.shape}")
+        if x_arr.shape[1] != self.n_features_in_:
+            raise ValueError(f"Expected {self.n_features_in_} features, got {x_arr.shape[1]}")
         x_scaled = x_arr.copy()
         x_scaled[:, :-_N_WEEKDAY_DUMMIES] = self.x_scaler_.transform(
             x_arr[:, :-_N_WEEKDAY_DUMMIES]

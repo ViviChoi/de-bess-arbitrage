@@ -26,7 +26,7 @@ def parse_exact(path):
         m = pin_re.fullmatch(ln)
         if not m:
             sys.exit(f"Non-exact PEP-440 pin in {path}: {ln!r}")
-        pkg = m.group(1).lower()
+        pkg = re.sub(r"[-_.]+", "-", m.group(1)).lower()
         if pkg in seen:
             sys.exit(f"Duplicate package in {path}: {pkg}")
         seen.add(pkg)
