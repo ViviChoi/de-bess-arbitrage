@@ -9,6 +9,10 @@ description = "Germany DE-LU day-ahead BESS arbitrage forecasting and stochastic
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11,<3.12"
+authors = [
+    {name = "Jiawen"},
+    {name = "ViviChoi"},
+]
 dependencies = []
 
 [tool.setuptools.packages.find]
