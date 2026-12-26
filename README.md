@@ -1,6 +1,6 @@
 # Germany (`DE-LU`) Day-Ahead BESS Arbitrage: Forecasting Arena & Stochastic CVaR80 MILP Workbench
 
-![Status: Local-Only Pending Release](https://img.shields.io/badge/release-Local--Only%20Pending%20Release-D97706)
+[![Live App: Streamlit Cloud](https://img.shields.io/badge/Live%20App-Streamlit%20Cloud-FF4B4B?logo=streamlit&logoColor=white)](https://de-bess-arbitrage.streamlit.app)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Python: 3.11](https://img.shields.io/badge/python-3.11-3776AB)
 ![Market: DE-LU 2023-2025](https://img.shields.io/badge/ENTSO--E-DE--LU%202023--2025-0F4C81)
@@ -9,7 +9,7 @@
 > **Positioning:** A leak-free, pre-registered **2025 out-of-sample German (`DE-LU`) day-ahead battery arbitrage research workbench** pairing a clean-room MIT LEAR + `MLForecast`/`LightGBM` + Online EWA forecasting arena with a persistent `Pyomo + HiGHS` deterministic and 20-scenario Rockafellar-Uryasev CVaR80 MILP optimizer — built to quant-desk auditing standards for European BESS optimizers and power trading teams (Enspired, Entrix, Suena, Statkraft, RWE, Axpo, Modo Energy).
 
 > [!NOTE]
-> **Local-Only Pending Release:** This repository is currently maintained locally on branch `main` with zero configured Git remotes and no hosted Streamlit deployment URL. All metrics, figures, and screenshots below are generated directly from verified local artifacts in `data/processed/` (`4,941,207` bytes = `4.712 MB`, `0` NaNs) under frozen 2024 OOS lock `726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54`.
+> **Live Interactive Cockpit:** [https://de-bess-arbitrage.streamlit.app](https://de-bess-arbitrage.streamlit.app) (hosted on Streamlit Community Cloud, Python 3.11, strictly 5 exact-pinned web packages). All metrics, figures, and screenshots below are generated directly from verified artifacts in `data/processed/` (`4,941,207` bytes = `4.712 MB`, `0` NaNs) under frozen 2024 OOS lock `726b31495c799d44c10b2391e1d8d6b44b0d99d33daacdca0a768fe44c361b54`.
 
 ---
 
@@ -257,6 +257,7 @@ make all && make test
 ## License & Attribution
 
 - **Authors:** [Jiawen (@JW2000Cc)](https://github.com/JW2000Cc) & [ViviChoi (@ViviChoi)](https://github.com/ViviChoi)
+- **Companion Germany Grid Project (Track 2):** [de-grid-netzbooster](https://github.com/ViviChoi/de-grid-netzbooster) ([Live App](https://de-grid-netzbooster.streamlit.app)) — German EHV Congestion, Redispatch 2.0 & 250 MW Netzbooster Workbench
 - **License:** [MIT License](LICENSE) (Copyright © 2026 Jiawen and ViviChoi).
 - **Clean-Room Attribution:** `src/de_bess/models/lear.py` is a **100% clean-room MIT implementation** using `numpy`, `pandas`, and `scikit-learn`. `jeslago/epftoolbox` (whose individual source files carry `AGPL-3.0` headers despite an `Apache-2.0` root `LICENSE`) was inspected read-only in a gitignored directory solely to verify lag indexing, scaling math, and DM test conventions — **zero source code was copied** (see ADR-001 in [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md)).
 - **Key References** (full list + exact commit SHAs in [`docs/REFERENCES.md`](docs/REFERENCES.md)):
